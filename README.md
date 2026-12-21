@@ -1,4 +1,4 @@
-﻿# llama-server Launcher
+# llama-server Launcher
 
 A menu-driven PowerShell launcher for [llama-server](https://github.com/ggml-org/llama.cpp).
 Pick a model, tune 225 parameters through categorized menus, and start the
@@ -54,8 +54,6 @@ launcher\i18n\en.ps1            English parameter descriptions
 launcher\i18n\zh.ps1            Chinese parameter descriptions
 launcher\i18n\README.md         description style guide
 launcher\tests\Verify-Launcher.ps1   self-contained checks
-launcher\launcher_state.json    local session state (gitignored, created on first run)
-launcher\profiles.json          local profiles (gitignored, created on first run)
 ```
 
 `launcher\launcher_state.json` and `launcher\profiles.json` are per-machine

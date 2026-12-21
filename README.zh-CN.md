@@ -1,4 +1,4 @@
-﻿# llama-server 启动器
+# llama-server 启动器
 
 一个面向 `llama-server` 的菜单式 PowerShell 启动器：选模型、按分类调
 225 个参数、启动服务器，不用手写命令行。
@@ -51,8 +51,6 @@ launcher\i18n\en.ps1            英文参数描述
 launcher\i18n\zh.ps1            中文参数描述
 launcher\i18n\README.md         描述风格指南
 launcher\tests\Verify-Launcher.ps1   自包含检查
-launcher\launcher_state.json    本地会话状态（已 gitignore，首次运行生成）
-launcher\profiles.json          本地配置（已 gitignore，首次运行生成）
 ```
 
 `launcher\launcher_state.json` 和 `launcher\profiles.json` 是每台机器的
