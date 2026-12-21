@@ -1,4 +1,4 @@
-# llama-server Launcher
+﻿# llama-server Launcher
 
 A menu-driven PowerShell launcher for [llama-server](https://github.com/ggml-org/llama.cpp).
 Pick a model, tune 225 parameters through categorized menus, and start the

@@ -1,4 +1,4 @@
-# llama-server 启动器
+﻿# llama-server 启动器
 
 一个面向 `llama-server` 的菜单式 PowerShell 启动器：选模型、按分类调
 225 个参数、启动服务器，不用手写命令行。
