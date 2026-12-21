@@ -1,0 +1,11 @@
+# Local, per-machine data - never commit
+launcher_state.json
+profiles.json
+server-log-*.txt
+*.tmp
+
+# Editors / OS
+.vscode/
+*.bak
+Thumbs.db
+Desktop.ini
