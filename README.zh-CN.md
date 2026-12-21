@@ -46,11 +46,13 @@ powershell -ExecutionPolicy Bypass -File launcher\launcher.ps1
 ```
 Start.bat                       双击入口
 LICENSE                         MITNC-1.0
-launcher\launcher.ps1           主程序（单文件）
-launcher\i18n\en.ps1            英文参数描述
-launcher\i18n\zh.ps1            中文参数描述
-launcher\i18n\README.md         描述风格指南
-launcher\tests\Verify-Launcher.ps1   自包含检查
+launcher\launcher.ps1
+launcher\i18n\en.ps1
+launcher\i18n\zh.ps1
+launcher\i18n\README.md
+launcher\tests\Verify-Launcher.ps1
+launcher\launcher_state.json
+launcher\profiles.json
 ```
 
 `launcher\launcher_state.json` 和 `launcher\profiles.json` 是每台机器的

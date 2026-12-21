@@ -49,11 +49,13 @@ server resolves to, `-Help` prints usage.
 ```
 Start.bat                       double-click entry point
 LICENSE                         MITNC-1.0
-launcher\launcher.ps1           the launcher (single file)
-launcher\i18n\en.ps1            English parameter descriptions
-launcher\i18n\zh.ps1            Chinese parameter descriptions
-launcher\i18n\README.md         description style guide
-launcher\tests\Verify-Launcher.ps1   self-contained checks
+launcher\launcher.ps1
+launcher\i18n\en.ps1
+launcher\i18n\zh.ps1
+launcher\i18n\README.md
+launcher\tests\Verify-Launcher.ps1
+launcher\launcher_state.json
+launcher\profiles.json
 ```
 
 `launcher\launcher_state.json` and `launcher\profiles.json` are per-machine
