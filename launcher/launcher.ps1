@@ -398,7 +398,7 @@ $script:Tr = @{
     help_actions2   = @{ en = "N/O/X save/load/delete profile, V view command, E extra args"; zh = "N/O/X 保存/加载/删除配置，V 查看命令，E 额外参数" }
     help_actions3   = @{ en = "U detect devices, L switch language, ? this help, Q quit"; zh = "U 检测设备，L 切换语言，? 本帮助，Q 退出" }
     help_edit       = @{ en = "In most editors, Enter with no input clears the parameter. [B] returns from menus."; zh = "大多数编辑器里：不输入按回车 = 清除参数，[B] 在菜单里返回。" }
-    help_ctrlc      = @{ en = "While the server runs: Esc (or Ctrl+C) asks to stop it - confirm with Y."; zh = "服务器运行时：按 Esc（或 Ctrl+C）会询问是否停止，确认 Y 才停止。" }
+    help_ctrlc      = @{ en = "While the server runs: press Esc to ask to stop it - confirm with Y."; zh = "服务器运行时：按 Esc 会询问是否停止，确认 Y 才停止。" }
     main_notsel     = @{ en = "(not selected)";                         zh = "(未选择)" }
     main_port       = @{ en = "Port";                                   zh = "端口" }
     main_port_default = @{ en = "unset -> server default 9931";         zh = "未设置 -> 服务器默认 9931" }
@@ -2378,21 +2378,19 @@ while ($true) {
                 continue
             }
 
-            # Ctrl+C in this shared console used to kill the launcher itself:
-            # PowerShell interrupts the polling loop and the script unwinds
-            # (the server is killed by the finally, but the menu is lost too).
-            # Swallow the console event via CancelKeyPress instead, turn it into
-            # a stop request, and let the loop exit cleanly back to the menu.
-            # The child also gets the event, but it does not reliably stop on
-            # it (measured), so the launcher still owns the kill path.
-            # Note: '[Console]::CancelKeyPress +=' does not exist in PS 5.1
-            # (the type adapter hides the event), so register via reflection.
-            $script:CtrlCStopRequested = $false
+            # Esc is the only way to ask to stop. Ctrl+C must do nothing at all:
+            # the server shares this console, and a stray Ctrl+C used to kill
+            # the launcher itself (the polling loop was interrupted and the
+            # script unwound). Swallow the console event via CancelKeyPress
+            # (registered through reflection: PS 5.1's type adapter hides
+            # '[Console]::CancelKeyPress +=') and drop it - the flag is never
+            # read, so Ctrl+C stays a no-op and only Esc reaches Read-Host.
+            # The child also gets the event but does not reliably stop on it
+            # (measured), so the launcher still owns the kill path via Esc.
             $ctrlCHandler = $null
             try {
                 $ctrlCHandler = [System.ConsoleCancelEventHandler] {
                     param($sender, $e)
-                    $script:CtrlCStopRequested = $true
                     $e.Cancel = $true
                 }
                 [Console].GetMethod('add_CancelKeyPress').Invoke($null, @($ctrlCHandler))
@@ -2407,44 +2405,42 @@ while ($true) {
             Write-Host ""
 
             $logState = @{ Pos = 0; Partial = '' }
-            try {
-                while (-not $process.WaitForExit(200)) {
+            while (-not $process.WaitForExit(200)) {
+                try {
                     foreach ($l in (Read-NewLogLines $logFile $logState)) { Write-Host $l }
                     $stopAsked = $false
-                    if ($script:CtrlCStopRequested) { $script:CtrlCStopRequested = $false; $stopAsked = $true }
                     if ($interactive -and [Console]::KeyAvailable) {
                         $k = [Console]::ReadKey($true)
                         if ($k.Key -eq [ConsoleKey]::Escape) { $stopAsked = $true }
                     }
                     if ($stopAsked) {
-                        # Only Esc (or Ctrl+C) asks to stop, and only a Y confirms:
+                        # Only Esc asks to stop, and only a Y confirms:
                         # an accidental keypress must not kill a healthy server.
                         $ans = Read-Host "$(__('srv_stop_confirm'))"
                         if ($ans -eq 'Y' -or $ans -eq 'y') { $stopWanted = $true; break }
                     }
+                } catch [System.Management.Automation.PipelineStoppedException] {
+                    # Ctrl+C slipped past the handler: still a no-op. Keep the
+                    # server running and keep polling instead of unwinding.
                 }
-            } catch [System.Management.Automation.PipelineStoppedException] {
-                # Ctrl+C reached the loop despite the handler: still just a stop request.
-                $stopWanted = $true
-            } finally {
-                # Flush any unterminated last line (also on the Ctrl+C path).
-                if ($logState.Partial) { Write-Host $logState.Partial }
-                if ($null -ne $ctrlCHandler) {
-                    try { [Console].GetMethod('remove_CancelKeyPress').Invoke($null, @($ctrlCHandler)) } catch {}
-                }
-                if (-not $process.HasExited) {
-                    Write-Host "$(__('srv_stopping'))" -ForegroundColor Yellow
-                    try {
-                        Stop-Process -Id $process.Id -Force -ErrorAction Stop
-                        $process.WaitForExit(10000) | Out-Null
-                    } catch {
-                        Write-Host "[$(__('msg_warning'))] $(__('srv_stop_fail'))" -ForegroundColor Red
-                    }
-                }
-                # Restore the directory we came from: relative paths typed after
-                # the server stops must resolve against the launcher, not here.
-                Set-Location $prevLoc
             }
+            # Flush any unterminated last line before killing/reading the exit code.
+            if ($logState.Partial) { Write-Host $logState.Partial }
+            if ($null -ne $ctrlCHandler) {
+                try { [Console].GetMethod('remove_CancelKeyPress').Invoke($null, @($ctrlCHandler)) } catch {}
+            }
+            if (-not $process.HasExited) {
+                Write-Host "$(__('srv_stopping'))" -ForegroundColor Yellow
+                try {
+                    Stop-Process -Id $process.Id -Force -ErrorAction Stop
+                    $process.WaitForExit(10000) | Out-Null
+                } catch {
+                    Write-Host "[$(__('msg_warning'))] $(__('srv_stop_fail'))" -ForegroundColor Red
+                }
+            }
+            # Restore the directory we came from: relative paths typed after
+            # the server stops must resolve against the launcher, not here.
+            Set-Location $prevLoc
 
             Write-Host ""
             # Flush the process handle: after a timed WaitForExit(200) PS 5.1 may

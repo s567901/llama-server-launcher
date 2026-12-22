@@ -16,8 +16,8 @@
 - **额外参数**：逐条编辑注册表之外的参数（如 `--video-ffmpeg-dir`）。
 - **服务端自动探测**：`-ServerExe`、环境变量 `LLAMA_SERVER_EXE`、已保存设置，
   然后在启动器同级 / `bin\` / `build\bin\` / PATH 中探测。
-- **安全停止**：服务器运行时只有 `Esc`（或 `Ctrl+C`）会询问是否停止，
-  输入 `Y` 确认后才真正停掉。
+- **安全停止**：服务器运行时只有 `Esc` 会询问是否停止，输入 `Y` 确认后才真正
+  停掉。`Ctrl+C` 被吞掉，没有任何反应。
 - **服务器日志**：stderr 写入启动器旁边的带时间戳 `server-log-*.txt`，
   并在控制台实时尾随显示。
 - **测试**：`launcher\tests\Verify-Launcher.ps1`，58 项检查

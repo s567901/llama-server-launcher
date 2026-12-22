@@ -18,8 +18,8 @@ server — no hand-written command lines.
   (e.g. `--video-ffmpeg-dir`).
 - **Server auto-detection**: `-ServerExe`, `LLAMA_SERVER_EXE`, saved setting,
   then auto-detect next to the launcher / in `bin\` / `build\bin\` / PATH.
-- **Safe stop**: while the server runs, only `Esc` (or `Ctrl+C`) asks to stop,
-  and only a `Y` confirmation actually stops it.
+- **Safe stop**: while the server runs, only `Esc` asks to stop, and only a
+  `Y` confirmation actually stops it. `Ctrl+C` is swallowed and does nothing.
 - **Server logs**: stderr is written to a timestamped `server-log-*.txt`
   next to the launcher and tailed live in the console.
 - **Tests**: `launcher\tests\Verify-Launcher.ps1` — 58 checks for quoting,
