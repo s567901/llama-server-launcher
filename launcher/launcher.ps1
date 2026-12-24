@@ -69,7 +69,7 @@ $Registry = [ordered]@{
     mmproj_url    = @{ Flag = "-mmu";   Type = "string"; Default = "";       Cat = "Model";        Adv = $true;  Desc = "Multimodal projector URL" }
 
     # ---- Context & Generation ----
-    ctx_size      = @{ Flag = "-c";     Type = "int";    Default = 0;        Cat = "Context";      Adv = $false; Desc = "Prompt context size (0 = from model)"; Min = 0; Max = 1048576 }
+    ctx_size      = @{ Flag = "-c";     Type = "int";    Default = 0;        Cat = "Context";      Adv = $false; Desc = "Prompt context size (0 = from model)"; Min = 0; Max = 10485760 }
     batch_size    = @{ Flag = "-b";     Type = "int";    Default = 2048;     Cat = "Context";      Adv = $false; Desc = "Logical maximum batch size"; Min = 1; Max = 131072 }
     ubatch_size   = @{ Flag = "-ub";    Type = "int";    Default = 512;      Cat = "Context";      Adv = $false; Desc = "Physical maximum batch size"; Min = 1; Max = 131072 }
     flash_attn    = @{ Flag = "-fa";    Type = "enum";   Default = "auto";   Cat = "Context";      Adv = $false; Desc = "Flash Attention"; EnumValues = $FlashAttnModes }
@@ -121,6 +121,7 @@ $Registry = [ordered]@{
     cache_ram     = @{ Flag = "-cram";  Type = "int";    Default = 8192;     Cat = "KV Cache";     Adv = $false; Desc = "Max cache size in MiB (-1 = no limit, 0 = disable)"; Min = -1; Max = 1048576 }
     kv_offload    = @{ Flag = "-kvo";   Type = "bool";   Default = $true;    Cat = "KV Cache";     Adv = $false; Desc = "KV cache GPU offloading" }
     kv_unified    = @{ Flag = "-kvu";   Type = "bool";   Default = $false;    Cat = "KV Cache";     Adv = $true;  Desc = "Unified KV buffer across sequences" }
+    kv_unified_per_slot = @{ Flag = "--kv-unified-per-slot"; Type = "int"; Default = 0; Cat = "KV Cache"; Adv = $true; Desc = "Per-slot context cap with --kv-unified (0 = unset)"; Min = 0; Max = 1048576 }
     cache_idle_slots = @{ Flag = "--cache-idle-slots"; Type = "bool"; Default = $true; Cat = "KV Cache"; Adv = $true; Desc = "Save/clear idle slots on new task" }
     context_shift = @{ Flag = "--context-shift"; Type = "bool"; Default = $false; Cat = "KV Cache";  Adv = $true;  Desc = "Context shift on infinite generation" }
     cache_reuse   = @{ Flag = "--cache-reuse"; Type = "int"; Default = 0;    Cat = "KV Cache";     Adv = $true;  Desc = "Min chunk size for KV shift cache reuse"; Min = 0; Max = 1048576 }
@@ -279,8 +280,7 @@ $Registry = [ordered]@{
     spec_ngram_map_k4v_min_hits = @{ Flag = "--spec-ngram-map-k4v-min-hits"; Type = "int"; Default = 1; Cat = "Speculative"; Adv = $true; Desc = "Ngram-map-k4v minimum hits"; Min = 1; Max = 100 }
 
     # ---- LoRA & Control Vectors ----
-    lora          = @{ Flag = "--lora";  Type = "string"; Default = "";       Cat = "LoRA";         Adv = $true;  Desc = "LoRA adapter path(s)" }
-    lora_scaled   = @{ Flag = "--lora-scaled"; Type = "string"; Default = ""; Cat = "LoRA";         Adv = $true;  Desc = "LoRA adapters with scale (FNAME:SCALE,...)" }
+    lora          = @{ Flag = "--lora";  Type = "filelist"; Default = @();   Cat = "LoRA";         Adv = $true;  Desc = "LoRA adapter file(s) with per-adapter scale" }
     lora_init_without_apply = @{ Flag = "--lora-init-without-apply"; Type = "bool"; Default = $false; Cat = "LoRA"; Adv = $true; Desc = "Load LoRA without applying" }
     control_vector = @{ Flag = "--control-vector"; Type = "string"; Default = ""; Cat = "LoRA";      Adv = $true;  Desc = "Control vector path(s)" }
     control_vector_scaled = @{ Flag = "--control-vector-scaled"; Type = "string"; Default = ""; Cat = "LoRA"; Adv = $true; Desc = "Control vectors with scale (FNAME:SCALE,...)" }
@@ -358,6 +358,8 @@ $script:Tr = @{
     cat_modified    = @{ en = "[{0} modified]";                         zh = "[{0} 个已修改]" }
     main_mmproj_label = @{ en = "mmproj";                              zh = "mmproj" }
     main_draft_label  = @{ en = "draft";                               zh = "草稿" }
+    main_lora_label   = @{ en = "lora";                                zh = "LoRA" }
+    main_lora_loaded  = @{ en = "loaded";                              zh = "已加载" }
     main_extra_label  = @{ en = "extra";                               zh = "额外参数" }
     main_cats       = @{ en = "Categories";                             zh = "参数分类" }
     main_actions    = @{ en = "Actions";                                zh = "操作" }
@@ -365,12 +367,23 @@ $script:Tr = @{
     main_grp_profile = @{ en = "Profiles";                              zh = "配置" }
     main_grp_misc   = @{ en = "Other";                                  zh = "其他" }
     main_start      = @{ en = "Start Server";                           zh = "启动服务器" }
-    main_copy       = @{ en = "Copy Command to Clipboard";              zh = "复制命令到剪贴板" }
-    main_chmodel    = @{ en = "Change Model";                           zh = "切换模型" }
+    main_copy       = @{ en = "View Full Command and Copy to Clipboard"; zh = "查看完整命令并复制到剪贴板" }
     main_chdir      = @{ en = "Change Model Directory";                 zh = "更改模型目录" }
     main_chserver   = @{ en = "Change Server Binary";                   zh = "更改服务端程序" }
     main_chmmprojdir = @{ en = "Change mmproj Directory";                zh = "更改 mmproj 目录" }
     main_chdraftdir  = @{ en = "Change Draft Model Directory";           zh = "更改草稿模型目录" }
+    main_chloradir   = @{ en = "Change LoRA Directory";                  zh = "更改 LoRA 目录" }
+    lora_title       = @{ en = "LoRA adapters";                          zh = "LoRA 适配器" }
+    lora_add         = @{ en = "Add adapter(s)";                         zh = "添加适配器" }
+    lora_del         = @{ en = "Remove adapter";                         zh = "删除适配器" }
+    lora_clear       = @{ en = "Clear all adapters";                     zh = "清空所有适配器" }
+    lora_multi       = @{ en = "Enter numbers separated by spaces (e.g. 1 3 5), Enter = cancel"; zh = "输入序号，空格分隔（如 1 3 5），回车取消" }
+    lora_none        = @{ en = "(none)";                                 zh = "(无)" }
+    lora_dup         = @{ en = "already in the list";                    zh = "已在列表中" }
+    lora_scale       = @{ en = "Change scale";                           zh = "修改比例" }
+    lora_scale_prompt = @{ en = "Scale for the added adapter(s) (Enter = 1.0)"; zh = "新适配器的比例（回车 = 1.0）" }
+    lora_scale_warn  = @{ en = "scaled adapters need a path relative to the server directory; this file is on another drive and may fail to load"; zh = "带比例的适配器需要相对服务端目录的路径；这个文件在另一个盘上，可能加载失败" }
+    lora_scale_invalid = @{ en = "not a number, using 1.0";              zh = "不是数字，按 1.0 处理" }
     main_paths       = @{ en = "Paths & Directories";                     zh = "路径与目录" }
     main_extraargs   = @{ en = "Extra Args";                             zh = "额外参数" }
     extra_title      = @{ en = "Extra Args";                             zh = "额外参数" }
@@ -387,25 +400,29 @@ $script:Tr = @{
     extra_confirm    = @{ en = "Confirm";                                zh = "确认" }
     extra_warn_dash  = @{ en = "Does not start with '-' - accepted as-is."; zh = "未以 '-' 开头，已按原样接受。" }
     extra_dup_warn   = @{ en = "Warning: this overrides the registry parameter {0}."; zh = "警告：这会覆盖注册表参数 {0}。" }
-    main_view       = @{ en = "View Full Command";                      zh = "查看完整命令" }
     main_devices    = @{ en = "Detect Devices";                         zh = "检测设备" }
     dev_title       = @{ en = "Device detection (llama-server --list-devices)"; zh = "设备检测（llama-server --list-devices）" }
     main_lang       = @{ en = "Switch Language (中/EN)";                zh = "切换语言 (中/EN)" }
     main_quit       = @{ en = "Quit";                                   zh = "退出" }
     help_title      = @{ en = "Help";                                   zh = "帮助" }
-    help_cats       = @{ en = "1-9, 0, -, =, ., /, \, Z: open a parameter category"; zh = "1-9、0、-、=、.、/、\、Z：打开参数分类" }
-    help_actions    = @{ en = "S start, C copy command, M change model, P paths & directories"; zh = "S 启动，C 复制命令，M 切换模型，P 路径与目录" }
-    help_actions2   = @{ en = "N/O/X save/load/delete profile, V view command, E extra args"; zh = "N/O/X 保存/加载/删除配置，V 查看命令，E 额外参数" }
-    help_actions3   = @{ en = "U detect devices, L switch language, ? this help, Q quit"; zh = "U 检测设备，L 切换语言，? 本帮助，Q 退出" }
-    help_edit       = @{ en = "In most editors, Enter with no input clears the parameter. [B] returns from menus."; zh = "大多数编辑器里：不输入按回车 = 清除参数，[B] 在菜单里返回。" }
-    help_ctrlc      = @{ en = "While the server runs: press Esc to ask to stop it - confirm with Y."; zh = "服务器运行时：按 Esc 会询问是否停止，确认 Y 才停止。" }
+    help_before     = @{ en = "Before you start, you need two things: (1) a llama.cpp build - if you don't need special features, download the latest Windows prebuilt from https://github.com/ggml-org/llama.cpp/releases; (2) a .gguf model file of your choice."; zh = "开始之前，你需要先准备两样东西：(1) 一个 llama.cpp——如果你不需要特殊功能，就去 https://github.com/ggml-org/llama.cpp/releases 下载最新的 Windows 预编译包；(2) 一个你想要的 .gguf 模型文件。" }
+    help_first      = @{ en = "First run: double-click Start.bat. It asks where llama-server.exe is (the .exe itself or its folder) and remembers it. Then: [P] then [D] to point the model directory at your .gguf files, [1] pick a model, [S] start."; zh = "第一次运行：双击 Start.bat。它会问 llama-server.exe 在哪（填 .exe 本身或它所在的文件夹），之后记住。然后：[P] 再按 [D] 把模型目录指向你的 .gguf 文件，[1] 选一个模型，[S] 启动。" }
+    help_startstop  = @{ en = "While the server runs, press Esc to stop it - confirm with Y. Ctrl+C does nothing. Server output goes to server-log-*.txt in the log folder and is shown live."; zh = "服务器运行时：按 Esc 停止（输入 Y 确认）。Ctrl+C 没有任何反应。服务器输出写入 log 文件夹里的 server-log-*.txt 并实时显示。" }
+    help_cats       = @{ en = "1-9, 0, -, =, ., /, \, Z: open a parameter category. Every parameter shows a description while you edit it. Most parameters stay '-' (not sent) - the server uses its own defaults; change only what you understand."; zh = "1-9、0、-、=、.、/、\、Z：打开参数分类。每个参数在编辑时都会显示说明。大多数参数保持 '-'（不下发）即可，服务端用自己的默认值；只改你懂的那些。" }
+    help_actions    = @{ en = "S start the server with current settings. C shows the full command (secrets masked) and copies it to the clipboard. P paths & directories (model / mmproj / draft / lora folders + server binary)."; zh = "S 按当前设置启动服务器。C 显示完整命令（密钥打码）并复制到剪贴板。P 路径与目录（模型 / mmproj / 草稿 / LoRA 文件夹 + 服务端程序）。" }
+    help_actions2   = @{ en = "N/O/X save / load / delete a named preset (profiles.json). E extra args: flags the registry does not cover - session only, not saved in presets."; zh = "N/O/X 保存 / 加载 / 删除具名配置（profiles.json）。E 额外参数：注册表之外的参数——仅本次会话，不存入配置。" }
+    help_actions3   = @{ en = "U detect devices (llama-server --list-devices). L switch language. ? this help. Q quit."; zh = "U 检测设备（llama-server --list-devices）。L 切换语言。? 本帮助。Q 退出。" }
+    help_marks      = @{ en = "Symbols: '-' = not sent (server default applies). 'value +' = explicitly set, sent even when equal to the default. '[N modified]' badge = non-default parameters in that category. '[*]' = current selection."; zh = "符号：'-' = 不下发（用服务端默认值）。'值 +' = 已显式设置，即使等于默认值也会下发。'[N 个已修改]' 徽章 = 该分类里非默认参数的数量。'[*]' = 当前选中项。" }
+    help_edit       = @{ en = "Editing: Enter with no input clears the parameter (unsent). [B] goes back, [R] resets a whole category. File pickers list .gguf files from the configured directory; [M] enters a path by hand."; zh = "编辑：不输入按回车 = 清除参数（不下发）。[B] 返回，[R] 重置整个分类。文件选择器列出配置目录里的 .gguf 文件；[M] 手动输入路径。" }
+    help_persist    = @{ en = "Persistence: model, directories and non-default parameters are saved automatically in launcher_state.json. Named presets live in profiles.json (see N/O/X)."; zh = "持久化：模型、目录和非默认参数自动保存到 launcher_state.json。具名配置存在 profiles.json 里（见 N/O/X）。" }
     main_notsel     = @{ en = "(not selected)";                         zh = "(未选择)" }
     main_port       = @{ en = "Port";                                   zh = "端口" }
     main_port_default = @{ en = "unset -> server default 9931";         zh = "未设置 -> 服务器默认 9931" }
-    main_first_hint = @{ en = "First run: press [M] to pick a model, then [S] to start."; zh = "首次使用：先按 [M] 选模型，再按 [S] 启动。" }
+    main_first_hint = @{ en = "First run: press [1] to pick a model, then [S] to start."; zh = "首次使用：先按 [1] 选模型，再按 [S] 启动。" }
 
     # --- Sub Menu ---
     sub_model       = @{ en = "Model";                                  zh = "模型" }
+    sub_legend      = @{ en = "'-' = not sent (server default). 'value +' = explicitly set. 'value *' = differs from default."; zh = "'-' = 不下发（用服务端默认）。'值 +' = 已显式设置。'值 *' = 与默认值不同。" }
     sub_advanced    = @{ en = "Advanced";                               zh = "高级参数" }
     sub_title_Model       = @{ en = "Model Loading";                    zh = "模型与加载" }
     sub_title_Context     = @{ en = "Context & Generation";             zh = "上下文与生成" }
@@ -436,6 +453,7 @@ $script:Tr = @{
     edit_desc       = @{ en = "Description";                            zh = "说明" }
     edit_current    = @{ en = "current";                                zh = "当前" }
     edit_enter      = @{ en = "Enter value";                            zh = "输入值" }
+    edit_enter_dir  = @{ en = "Enter directory (required, no skip)";    zh = "输入目录（必填，不能跳过）" }
     edit_ok_set     = @{ en = "set to";                                 zh = "已设置为" }
     edit_notset     = @{ en = "(not set)";                              zh = "(未设置)" }
     edit_manual     = @{ en = "Manual path input";                      zh = "手动输入路径" }
@@ -477,11 +495,6 @@ $script:Tr = @{
     edit_sampler_bad_name   = @{ en = "Unknown sampler name(s)";        zh = "未知的采样器名称" }
     edit_sampler_not_name   = @{ en = "Not a sampler name or shortcut sequence"; zh = "既不是采样器名称，也不是快捷键序列" }
 
-    # --- Select Model ---
-    sel_title       = @{ en = "Select Model";                           zh = "选择模型" }
-    sel_number      = @{ en = "Enter number (or press Enter to clear the model)"; zh = "输入序号 (按回车清除模型)" }
-    sel_manual      = @{ en = "Enter full model path (or press Enter to clear)"; zh = "输入完整模型路径 (按回车清除)" }
-
     # --- Profiles / State ---
     main_profile      = @{ en = "Profile";                              zh = "配置" }
     main_saveprofile  = @{ en = "Save Profile";                         zh = "保存配置" }
@@ -510,7 +523,7 @@ $script:Tr = @{
     state_invalid     = @{ en = "Ignoring invalid saved value";                           zh = "已忽略无效的保存值" }
     prof_corrupt      = @{ en = "Profiles file corrupted - starting with empty list"; zh = "配置文件损坏 - 以空列表启动" }
     prof_dup          = @{ en = "Duplicate profile name, keeping first";             zh = "配置名重复，保留第一个" }
-    prof_use_model    = @{ en = "Use [M] to select a model.";           zh = "请用 [M] 选择模型。" }
+    prof_use_model    = @{ en = "Use [1] (Model) to select a model.";  zh = "请到 [1] 模型与加载里选择模型。" }
     msg_model_not_found = @{ en = "Model not found";                    zh = "未找到模型" }
 
     # --- Messages ---
@@ -521,8 +534,8 @@ $script:Tr = @{
     msg_model_dir   = @{ en = "Model Directory";                        zh = "模型目录" }
     msg_mmproj_dir  = @{ en = "mmproj Directory";                       zh = "mmproj 目录" }
     msg_draft_dir   = @{ en = "Draft Model Directory";                  zh = "草稿模型目录" }
+    msg_lora_dir    = @{ en = "LoRA Directory";                         zh = "LoRA 目录" }
     msg_cmd_title   = @{ en = "Command";                                zh = "命令" }
-    msg_full_cmd    = @{ en = "Full Command";                           zh = "完整命令" }
     msg_starting    = @{ en = "Starting server...";                     zh = "正在启动服务器..." }
     srv_running     = @{ en = "Server is running.  Press  Esc  to stop it."; zh = "服务端运行中。按 Esc 停止。" }
     srv_stop_confirm = @{ en = "Stop the server? [Y/N]";                     zh = "停止服务端？[Y/N]" }
@@ -543,11 +556,11 @@ $script:Tr = @{
     msg_copy_secrets = @{ en = "Command contains api_key / hf_token values. Copy anyway? [Y/N]"; zh = "命令包含 api_key / hf_token 值。仍要复制？[Y/N]" }
     msg_no_clip     = @{ en = "Could not copy to clipboard";            zh = "无法复制到剪贴板" }
     msg_no_model    = @{ en = "Please select a valid model first";      zh = "请先选择一个有效的模型" }
-    msg_no_exe      = @{ en = "llama-server.exe not found";             zh = "未找到 llama-server.exe" }
     msg_dir_updated = @{ en = "Model directory updated";                zh = "模型目录已更新" }
     msg_dir_cleared = @{ en = "Directory cleared";                      zh = "目录已清除" }
     msg_mmproj_dir_updated = @{ en = "mmproj directory updated";        zh = "mmproj 目录已更新" }
     msg_draft_dir_updated = @{ en = "Draft model directory updated";    zh = "草稿模型目录已更新" }
+    msg_lora_dir_updated  = @{ en = "LoRA directory updated";           zh = "LoRA 目录已更新" }
     msg_dir_noexist = @{ en = "Directory does not exist";               zh = "目录不存在" }
     msg_cat_reset   = @{ en = "Category reset to defaults";             zh = "分类已重置为默认值" }
     msg_samplers_ok = @{ en = "Samplers updated";                       zh = "采样器已更新" }
@@ -590,10 +603,6 @@ function __($key) {
 }
 
 # =============================================================================
-# DETAILED PARAMETER DESCRIPTIONS (en)
-# =============================================================================
-
-# =============================================================================
 # i18n: load external detailed description files (i18n\en.ps1, i18n\zh.ps1)
 # Missing or corrupt files fall back to the built-in short descriptions
 # =============================================================================
@@ -632,7 +641,9 @@ function Get-DefaultConfig {
     # they are not mixed into the main model directory.
     $defaultDraftDir = Join-Path (Split-Path $scriptDir -Parent) "drafts"
     if (-not (Test-Path $defaultDraftDir)) { $defaultDraftDir = $defaultModelDir }
-    $cfg = @{ model_dir = $defaultModelDir; mmproj_dir = $defaultMmprojDir; draft_dir = $defaultDraftDir; extra_args = @(); server_exe = ""; last_profile = "" }
+    $defaultLoraDir = Join-Path (Split-Path $scriptDir -Parent) "loras"
+    if (-not (Test-Path $defaultLoraDir)) { $defaultLoraDir = $defaultModelDir }
+    $cfg = @{ model_dir = $defaultModelDir; mmproj_dir = $defaultMmprojDir; draft_dir = $defaultDraftDir; lora_dir = $defaultLoraDir; extra_args = @(); server_exe = ""; last_profile = "" }
     foreach ($key in $Registry.Keys) {
         # Always parameters start unsent ($null): they are only emitted once the
         # user explicitly sets them. Resetting one back to empty cancels it.
@@ -667,6 +678,7 @@ function Get-DisplayValueText($config, $key) {
     switch ($meta.Type) {
         "bool" { return $(if ($val) { "ON" } else { "OFF" }) }
         "file" { return $(if ($val) { Split-Path $val -Leaf } else { __('edit_notset') }) }
+        "filelist" { return $(if ((Normalize-LoraEntries $val).Count -gt 0) { "$((Normalize-LoraEntries $val).Count) adapter(s)" } else { "-" }) }
         "logit_bias" { return $(if ($val.Count -gt 0) { "$($val.Count) bias(es)" } else { __('edit_none') }) }
         "sampler_chain" { return $(if ($val.Length -gt 40) { $val.Substring(0, 37) + "..." } else { $val }) }
         default {
@@ -734,10 +746,13 @@ function Decode-ConfigValue {
     param($v)
     if ($v -is [string] -and $v.StartsWith('@@JSON@@')) {
         $json = $v.Substring(8)
-        if ($json -eq '[]') { return @() }  # empty arrays survive a plain return
+        if ($json -eq '[]') { return @() }  # plain @(): inline @(...) sees an empty collection
         # Comma operator: keeps the array intact (PS unwraps single-element
-        # arrays on function return - the classic PS 5.1 trap)
-        return ,@(ConvertFrom-Json $json)
+        # arrays on function return - the classic PS 5.1 trap). No @() wrapper:
+        # ConvertFrom-Json already emits the whole array as one Object[], and
+        # @() would nest it inside a one-element outer array. A corrupt value
+        # must not kill startup: fall back to the raw string.
+        try { return ,(ConvertFrom-Json $json) } catch { return $v }
     }
     if ($v -is [string] -and $v.StartsWith("@@ARRAY@@")) {
         # Legacy encoding from older launcher versions; still read, never written.
@@ -766,7 +781,7 @@ function Write-JsonAtomic {
 function Load-ProfileMap {
     param($Path = $profilesFile)
     $map = [System.Collections.Specialized.OrderedDictionary]::new()
-    if (-not (Test-Path $Path)) { return $map }
+    if (-not (Test-Path -LiteralPath $Path)) { return $map }
     try {
         $doc = Get-Content $Path -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($doc.profiles -is [array]) {
@@ -867,7 +882,8 @@ function Validate-ParamValue {
         }
         'sampler_chain' {
             if (-not $val -or [string]::IsNullOrWhiteSpace([string]$val)) { break }
-            $names = @(([string]$val -split ';') | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
+            # Accept both separators (the editor accepts ',' and ';')
+            $names = @(([string]$val -split '[;,]') | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
             if ($names.Count -eq 0) { break }
             $ok = $true
             foreach ($tok in $names) { if ($tok -notin $SamplerList) { $ok = $false; break } }
@@ -877,9 +893,15 @@ function Validate-ParamValue {
             if ($val -isnot [array]) { break }
             $ok = $true
             foreach ($bias in $val) {
-                if ([string]$bias -notmatch '^\d+[+-][^\s]+$') { $ok = $false; break }
+                # token id + sign + numeric bias (e.g. 123+1.5, 456-0.25)
+                if ([string]$bias -notmatch '^(\d+)([+-])(\d+\.?\d*|\.\d+)$') { $ok = $false; break }
             }
             if ($ok) { return @($true, $val) }
+        }
+        'filelist' {
+            # lora entries: normalize legacy string arrays / JSON objects
+            # into @{ path; scale } hashtables
+            return @($true, (Normalize-LoraEntries $val))
         }
         default {
             return @($true, $val)
@@ -908,6 +930,7 @@ function Apply-Profile {
     param($config, $name)
     $fresh = Get-DefaultConfig
     $entry = $script:ProfileMap[$name]
+    if ($null -eq $entry) { return $fresh }
     foreach ($key in $entry.Keys) {
         if (-not $Registry.Contains($key)) { continue }
         $r = Validate-ParamValue $key $entry[$key]
@@ -924,6 +947,7 @@ function Apply-Profile {
     $fresh.model_dir = $config.model_dir
     $fresh.mmproj_dir = $config.mmproj_dir
     $fresh.draft_dir = $config.draft_dir
+    $fresh.lora_dir = $config.lora_dir
     $fresh.server_exe = $config.server_exe
     # extra_args live outside profiles (session-only escape hatch): loading a
     # profile must not wipe them, or a stray load destroys tuned session state.
@@ -945,9 +969,22 @@ function Get-ProfileDirty {
         if ($a -is [array] -or $b -is [array]) {
             $aa = @($a); $bb = @($b)
             if ($aa.Count -ne $bb.Count) { return $true }
-            for ($i = 0; $i -lt $aa.Count; $i++) { if ([string]$aa[$i] -ne [string]$bb[$i]) { return $true } }
-        } elseif ($a -is [double] -or $a -is [float] -or $b -is [double] -or $b -is [float]) {
-            if ([math]::Abs([double]$a - [double]$b) -ge 0.0001) { return $true }
+            for ($i = 0; $i -lt $aa.Count; $i++) {
+                # hashtable / PSCustomObject elements stringify identically
+                # ("System.Collections.Hashtable"), so compare via JSON
+                if ($aa[$i] -is [hashtable] -or $aa[$i] -is [PSCustomObject] -or $bb[$i] -is [hashtable] -or $bb[$i] -is [PSCustomObject]) {
+                    if ((ConvertTo-Json $aa[$i] -Compress) -ne (ConvertTo-Json $bb[$i] -Compress)) { return $true }
+                } elseif ([string]$aa[$i] -ne [string]$bb[$i]) { return $true }
+            }
+        } elseif ($a -is [double] -or $a -is [float] -or $b -is [double] -or $b -is [float] -or $a -is [int] -or $b -is [int] -or $a -is [long] -or $b -is [long]) {
+            # Parse strings invariantly: a hand-edited "0.8" must not become 8
+            # under de-DE. Non-numeric strings fall back to string comparison.
+            $inv = [System.Globalization.CultureInfo]::InvariantCulture
+            $da = 0.0; $db = 0.0; $okA = $true; $okB = $true
+            if ($a -is [string]) { $okA = [double]::TryParse($a, [System.Globalization.NumberStyles]::Float, $inv, [ref]$da) } else { $da = [double]$a }
+            if ($b -is [string]) { $okB = [double]::TryParse($b, [System.Globalization.NumberStyles]::Float, $inv, [ref]$db) } else { $db = [double]$b }
+            if ($okA -and $okB) { if ([math]::Abs($da - $db) -ge 0.0001) { return $true } }
+            elseif ([string]$a -ne [string]$b) { return $true }
         } elseif ([string]$a -ne [string]$b) { return $true }
     }
     return $false
@@ -964,6 +1001,7 @@ function Save-State {
     $state['model_dir'] = $config.model_dir
     $state['mmproj_dir'] = $config.mmproj_dir
     $state['draft_dir'] = $config.draft_dir
+    $state['lora_dir'] = $config.lora_dir
     $state['extra_args'] = if ($null -eq $config.extra_args) { @() } else { @($config.extra_args) }   # array of entries, one parameter each
     $state['server_exe'] = $config.server_exe
     $state['last_profile'] = $config.last_profile
@@ -977,7 +1015,7 @@ function Save-State {
 
 function Load-State {
     param($Path = $stateFile)
-    if (-not (Test-Path $Path)) { return $null }
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
     try {
         return (Get-Content $Path -Raw -Encoding UTF8 | ConvertFrom-Json)
     } catch {
@@ -988,6 +1026,10 @@ function Load-State {
 
 function Apply-State {
     param($config, $state)
+    # Legacy lora_scaled entries are merged only after the loop, so the
+    # result does not depend on JSON property order (a `lora` key later in
+    # the file must not overwrite them).
+    $pendingLoraScaled = @()
     foreach ($prop in $state.PSObject.Properties) {
         $key = $prop.Name
         if ($key -eq 'schema_version') { continue }
@@ -999,6 +1041,7 @@ function Apply-State {
             'model_dir'        { if ($null -ne $val) { $config.model_dir = $val } }
             'mmproj_dir'       { if ($null -ne $val) { $config.mmproj_dir = $val } }
             'draft_dir'        { if ($null -ne $val) { $config.draft_dir = $val } }
+            'lora_dir'         { if ($null -ne $val) { $config.lora_dir = $val } }
             'extra_args'       {
                 # New format: JSON array of entries. Old format: one free-form
                 # string - regroup its tokens into entries on load.
@@ -1008,6 +1051,21 @@ function Apply-State {
             }
             'server_exe'       { if ($null -ne $val) { $config.server_exe = $val } }
             'last_profile'     { if ($null -ne $val) { $config.last_profile = $val } }
+            'lora_scaled' {
+                # Legacy free-form "FNAME:SCALE,..." string, folded into the
+                # unified lora entry list. Split on the LAST colon so Windows
+                # drive letters survive (upstream splits on every colon).
+                if ($val -is [string] -and $val) {
+                    foreach ($part in ($val -split ',')) {
+                        $part = $part.Trim()
+                        $idx = $part.LastIndexOf(':')
+                        if ($idx -le 0) { continue }
+                        $s = 1.0
+                        if (-not [double]::TryParse($part.Substring($idx + 1), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$s)) { continue }
+                        $pendingLoraScaled += @{ path = $part.Substring(0, $idx); scale = $s }
+                    }
+                }
+            }
             'lang'             { if ($val -eq 'en' -or $val -eq 'zh') { $script:Lang = $val } }
             default {
                 if ($Registry.Contains($key)) {
@@ -1017,6 +1075,14 @@ function Apply-State {
                 }
             }
         }
+    }
+    if ($pendingLoraScaled.Count -gt 0) {
+        $entries = Normalize-LoraEntries $config.lora
+        foreach ($e in $pendingLoraScaled) {
+            if ($entries | Where-Object { $_.path -ieq $e.path }) { continue }
+            $entries += $e
+        }
+        $config.lora = $entries
     }
     return $config
 }
@@ -1167,7 +1233,7 @@ function Show-ProfileMenu {
                 continue
             }
             if ($map.Contains($name)) {
-                $ans = Read-Host "$(__('prof_overwrite')) '$name'?"
+                $ans = Read-Host "$(__('prof_overwrite')) '$name'"
                 if ($ans -ne 'Y' -and $ans -ne 'y') { continue }
             }
             if (Save-Profile $config $name) {
@@ -1181,7 +1247,7 @@ function Show-ProfileMenu {
         if ($keyMap.Contains($choice)) {
             $name = $keyMap[$choice]
             if ($mode -eq 'save') {
-                $ans = Read-Host "$(__('prof_overwrite')) '$name'?"
+                $ans = Read-Host "$(__('prof_overwrite')) '$name'"
                 if ($ans -eq 'Y' -or $ans -eq 'y') {
                     if (Save-Profile $config $name) {
                         Write-Host "[$(__('msg_ok'))] $(__('prof_saved')): $name" -ForegroundColor Green
@@ -1207,7 +1273,7 @@ function Show-ProfileMenu {
                 return $config
             }
             # delete
-            $ans = Read-Host "$(__('prof_delete_confirm')) '$name'?"
+            $ans = Read-Host "$(__('prof_delete_confirm')) '$name'"
             if ($ans -eq 'Y' -or $ans -eq 'y') {
                 $oldEntry = $map[$name]
                 $map.Remove($name)
@@ -1249,9 +1315,9 @@ function Show-Cleared($key, $meta) {
     if ($meta.Always) {
         Write-Host "[$(__('msg_ok'))] $key $(__('edit_unsent'))" -ForegroundColor Green
     } elseif ($meta.Type -eq 'bool') {
-        Write-Host "[$(__('msg_ok'))] $key $(__('edit_reset_default'))" -ForegroundColor Green
+        Write-Host "[$(__('msg_ok'))] $key $(__('edit_unsent')) ($(if ($meta.Default) { 'ON' } else { 'OFF' }))" -ForegroundColor Green
     } else {
-        Write-Host "[$(__('msg_ok'))] $key $(__('edit_reset_default')) ($($meta.Default))" -ForegroundColor Green
+        Write-Host "[$(__('msg_ok'))] $key $(__('edit_unsent')) ($($meta.Default))" -ForegroundColor Green
     }
 }
 
@@ -1317,14 +1383,14 @@ function Pick-Enum($current, $options) {
     for ($i = 0; $i -lt $options.Count; $i++) {
         $marker = if ([string]$options[$i] -eq [string]$current) { " [*]" } else { "" }
         $disp = if ([string]::IsNullOrEmpty([string]$options[$i])) { "  $(__('edit_enum_default'))" } else { "  $($options[$i])" }
-        Write-Host ("  [{0}]{1}{2}" -f $i, $disp, $marker)
+        Write-Host ("  [{0}]{1}{2}" -f ($i + 1), $disp, $marker)
     }
     Write-Host ""
     $choice = Read-Host "$(__('edit_choose_num')) $(__('edit_empty_reset'))"
     if ([string]::IsNullOrWhiteSpace($choice)) { return $null }  # signal reset to default
     $n = Parse-Index $choice
-    if ($null -ne $n -and $n -ge 0 -and $n -lt $options.Count) {
-        return $options[$n]
+    if ($null -ne $n -and $n -ge 1 -and $n -le $options.Count) {
+        return $options[$n - 1]
     }
     return $script:PickEnumInvalid
 }
@@ -1350,7 +1416,7 @@ function Edit-OneParam($config, $key) {
             for ($i = 0; $i -lt $labels.Count; $i++) {
                 $val = ($i -eq 0)
                 $marker = if ($val -eq $current) { " [*]" } else { "" }
-                Write-Host ("  [{0}] {1}{2}" -f $i, $labels[$i], $marker)
+                Write-Host ("  [{0}] {1}{2}" -f ($i + 1), $labels[$i], $marker)
             }
             Write-Host ""
             $choice = Read-Host "$(__('edit_choose_num')) $(__('edit_empty_reset'))"
@@ -1359,10 +1425,10 @@ function Edit-OneParam($config, $key) {
                 # equivalent to the default; for Always params it cancels them.
                 $config[$key] = $null
                 Show-Cleared $key $meta
-            } elseif ($choice -eq '0') {
+            } elseif ($choice -eq '1') {
                 $config[$key] = $true
                 Write-Host "[$(__('msg_ok'))] $key $(__('edit_ok_set')) ON" -ForegroundColor Green
-            } elseif ($choice -eq '1') {
+            } elseif ($choice -eq '2') {
                 $config[$key] = $false
                 Write-Host "[$(__('msg_ok'))] $key $(__('edit_ok_set')) OFF" -ForegroundColor Green
             } elseif ($choice) {
@@ -1406,9 +1472,13 @@ function Edit-OneParam($config, $key) {
             $minStr = $(if ($null -ne $meta.Min) { " ($($meta.Min)-$($meta.Max))" } else { "" })
             $val = Read-Host "$(__('edit_enter')) ($(__('edit_current')): $curDisp) $(__('edit_empty_reset'))$minStr"
             if ($val -match '^-?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$') {
-                # InvariantCulture: regex guarantees ASCII decimal format ('.' separator)
-                $fv = [double]::Parse($val, [System.Globalization.CultureInfo]::InvariantCulture)
-                if (($null -eq $meta.Min) -or ($fv -ge $meta.Min -and $fv -le $meta.Max)) {
+                # InvariantCulture: regex guarantees ASCII decimal format ('.' separator).
+                # TryParse, not Parse: an overflowing exponent (1e999) must not
+                # throw and kill the script.
+                $fv = 0.0
+                if (-not [double]::TryParse($val, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$fv)) {
+                    Write-Host "[$(__('msg_error'))] $(__('edit_must_number'))" -ForegroundColor Red
+                } elseif (($null -eq $meta.Min) -or ($fv -ge $meta.Min -and $fv -le $meta.Max)) {
                     $config[$key] = $fv
                     Write-Host "[$(__('msg_ok'))] $key $(__('edit_ok_set')) $($fv.ToString([System.Globalization.CultureInfo]::InvariantCulture))" -ForegroundColor Green
                 } else { Write-Host "[$(__('msg_error'))] $(__('edit_out_of_range'))" -ForegroundColor Red }
@@ -1435,6 +1505,9 @@ function Edit-OneParam($config, $key) {
                     Start-Sleep -Milliseconds 800
                 }
             }
+        }
+        "filelist" {
+            Show-LoraMenu $config
         }
         "string" {
             $val = Read-Host "$(__('edit_enter')) ($(__('edit_current')): $curDisp) $(__('edit_empty_reset'))"
@@ -1563,6 +1636,7 @@ function Show-SubMenu($config, $category, $title) {
         Write-Host "============================================================" -ForegroundColor Cyan
         Write-Host ""
         Write-Host "$(__('sub_model')): $(if ($config.model) { Split-Path $config.model -Leaf } else { __('main_notsel') })" -ForegroundColor Yellow
+        Write-Host "  $(__('sub_legend'))" -ForegroundColor DarkGray
         Write-Host ""
 
         $keyMap = @{}
@@ -1661,57 +1735,6 @@ function Show-SubMenu($config, $category, $title) {
 }
 
 # =============================================================================
-# MODEL SELECTION
-# =============================================================================
-
-function Select-Model($config) {
-    Write-Host ""
-    Write-Host "=== $(__('sel_title')) ===" -ForegroundColor Cyan
-    $models = @()
-    if ($config.model_dir -and (Test-Path $config.model_dir)) {
-        # @(...) forces an array: with exactly one .gguf, Get-ChildItem|ExpandProperty
-        # returns a scalar string, and $models[0] would be its first character
-        $models = @(Get-ChildItem $config.model_dir -Filter "*.gguf" | Select-Object -ExpandProperty FullName)
-    }
-    if ($models.Count -eq 0) {
-        Write-Host "$(__('edit_no_gguf')) $($config.model_dir)!" -ForegroundColor Red
-        $path = Read-Host $(__('sel_manual'))
-        if ($path) {
-            if ($path -notmatch '\.gguf$') { Write-Host "[$(__('msg_error'))] $(__('msg_model_must_gguf'))!" -ForegroundColor Red; Start-Sleep -Milliseconds 800; return $config.model }
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { Write-Host "[$(__('msg_error'))] $(__('msg_file_not_exist'))!" -ForegroundColor Red; Start-Sleep -Milliseconds 800; return $config.model }
-            return $path
-        }
-        return ""  # Enter = clear the model
-    }
-    for ($i = 0; $i -lt $models.Count; $i++) {
-        $name = Split-Path $models[$i] -Leaf
-        $sizeGB = ""
-        try { $sizeGB = " ({0} GB)" -f [math]::Round((Get-Item $models[$i]).Length / 1GB, 2) } catch {}
-        $marker = if ($models[$i] -eq $config.model) { " [*]" } else { "" }
-        Write-Host ("  [{0}] {1}{2}{3}" -f ($i + 1), $name, $sizeGB, $marker) -ForegroundColor Yellow
-    }
-    Write-Host ""
-    Write-Host "[M] $(__('edit_manual'))"
-    Write-Host ""
-    $choice = Read-Host $(__('sel_number'))
-    if ([string]::IsNullOrWhiteSpace($choice)) { return "" }  # Enter = clear
-    if ($choice -eq 'M' -or $choice -eq 'm') {
-        $mp = Read-Host $(__('sel_manual'))
-        if (-not $mp) { return "" }
-        if ($mp -notmatch '\.gguf$') { Write-Host "[$(__('msg_error'))] $(__('msg_model_must_gguf'))!" -ForegroundColor Red; Start-Sleep -Milliseconds 800; return $config.model }
-        if (-not (Test-Path -LiteralPath $mp -PathType Leaf)) { Write-Host "[$(__('msg_error'))] $(__('msg_file_not_exist'))!" -ForegroundColor Red; Start-Sleep -Milliseconds 800; return $config.model }
-        return $mp
-    }
-    $n = Parse-Index $choice
-    if ($null -ne $n -and $n -ge 1 -and $n -le $models.Count) {
-        return $models[$n - 1]
-    }
-    Write-Host "[$(__('msg_error'))] $(__('edit_invalid_choice'))" -ForegroundColor Red
-    Start-Sleep -Milliseconds 800
-    return $config.model
-}
-
-# =============================================================================
 # COMMAND BUILDER
 # =============================================================================
 
@@ -1747,7 +1770,9 @@ function Split-ExtraArgs([string]$text) {
 function Convert-ExtraArgsStringToEntries([string]$text) {
     $entries = [System.Collections.Generic.List[string]]::new()
     foreach ($tok in (Split-ExtraArgs $text)) {
-        if ($tok.StartsWith('-') -or $entries.Count -eq 0) {
+        # A new entry starts with a flag (-c / --port); a bare negative number
+        # (-1, -0.5) is a value belonging to the previous entry.
+        if ($entries.Count -eq 0 -or $tok -match '^-[A-Za-z-]') {
             $entries.Add($tok)
         } else {
             $entries[$entries.Count - 1] = "$($entries[$entries.Count - 1]) $tok"
@@ -1771,6 +1796,219 @@ function Test-ExtraArgDuplicate($entry) {
         if ($Registry[$k].FlagOff -and $Registry[$k].FlagOff -ceq $flag) { return $k }
     }
     return $null
+}
+
+# Normalize a lora value (legacy plain-string array, JSON-decoded objects,
+# or in-memory entry hashtables) into @{ path; scale } entries. Dedupes by
+# path (first wins) and drops empty paths. A missing or invalid scale falls
+# back to 1.0 - TryParse zeroes its out parameter on failure, so the return
+# value must be checked, not just the initial value.
+function Normalize-LoraEntries($val) {
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $out = @()
+    if ($null -eq $val) { return $out }
+    foreach ($item in @($val)) {
+        $p = $null; $d = 1.0
+        if ($item -is [string]) {
+            $p = $item
+        } elseif ($null -ne $item.path) {
+            $p = [string]$item.path
+            # Use a numeric scale as-is: stringifying it first would render
+            # "1,5" under de-DE and fail the invariant parse below.
+            if ($item.scale -is [int] -or $item.scale -is [long] -or $item.scale -is [double] -or $item.scale -is [float] -or $item.scale -is [decimal]) {
+                $d = [double]$item.scale
+                if ([double]::IsNaN($d) -or [double]::IsInfinity($d)) { $d = 1.0 }
+            } elseif (-not [double]::TryParse([string]$item.scale, [System.Globalization.NumberStyles]::Float, $inv, [ref]$d) -or [double]::IsNaN($d) -or [double]::IsInfinity($d)) { $d = 1.0 }
+        }
+        if (-not $p) { continue }
+        # Encoding markers are never real paths: a corrupt @@JSON@@ value falls
+        # back to its raw string in Decode-ConfigValue, and must not become
+        # a phantom adapter entry here.
+        if ($p -match '^@@(JSON|ARRAY)@@') { continue }
+        if ($out | Where-Object { $_.path -ieq $p }) { continue }
+        $out += @{ path = $p; scale = $d }
+    }
+    return ,$out
+}
+
+# --lora-scaled splits on every ':', so absolute Windows paths break upstream.
+# Make the path relative to the server's working directory when both live on
+# the same drive; otherwise return it unchanged.
+function Get-RelativeToServer($path) {
+    if (-not $script:Server -or -not $script:Server.Dir -or -not $path) { return $path }
+    try {
+        $base = [System.IO.Path]::GetFullPath($script:Server.Dir)
+        $full = [System.IO.Path]::GetFullPath($path)
+        if ($base.Length -lt 2 -or $full.Length -lt 2 -or $base.Substring(0, 2) -ine $full.Substring(0, 2)) { return $path }
+        $bSeg = $base.TrimEnd('\') -split '\\'
+        $fSeg = $full.TrimEnd('\') -split '\\'
+        $i = 0
+        while ($i -lt $bSeg.Count -and $i -lt $fSeg.Count -and $bSeg[$i] -ieq $fSeg[$i]) { $i++ }
+        if ($i -ge $fSeg.Count) { return $path }
+        $up = @()
+        for ($j = $i; $j -lt $bSeg.Count; $j++) { $up += '..' }
+        return (($up + $fSeg[$i..($fSeg.Count - 1)]) -join '\')
+    } catch { return $path }
+}
+
+# Ask for an adapter scale: Enter = 1.0, non-numeric input falls back to 1.0.
+function Read-LoraScale {
+    $d = 1.0
+    $raw = Read-Host "$(__('lora_scale_prompt'))"
+    if ([string]::IsNullOrWhiteSpace($raw)) { return 1.0 }
+    if (-not [double]::TryParse($raw, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d) -or [double]::IsNaN($d) -or [double]::IsInfinity($d)) {
+        Write-Host "[$(__('msg_info'))] $(__('lora_scale_invalid'))" -ForegroundColor Yellow
+        return 1.0
+    }
+    return $d
+}
+
+# Scaled adapters cannot be addressed by absolute path upstream; warn when
+# the file cannot be made relative to the server directory.
+function Warn-LoraScaledDrive($path) {
+    if (-not $script:Server -or -not $script:Server.Dir -or -not $path) { return }
+    try {
+        if ([System.IO.Path]::GetFullPath($script:Server.Dir).Substring(0, 2) -ine [System.IO.Path]::GetFullPath($path).Substring(0, 2)) {
+            Write-Host "[$(__('msg_warning'))] $(__('lora_scale_warn'))" -ForegroundColor Yellow
+        }
+    } catch {}
+}
+
+# Pick several .gguf files from $dir by number (space-separated, e.g. "1 3 5").
+# Returns an array of full paths (possibly empty). [M] asks for a typed path.
+function Pick-Files-Multi($dir) {
+    Write-Host ""
+    $files = @()
+    if ($dir -and (Test-Path $dir)) {
+        $files = @(Get-ChildItem $dir -Filter "*.gguf" | Select-Object -ExpandProperty FullName)
+    }
+    if ($files.Count -eq 0) {
+        Write-Host "$(__('edit_no_gguf')) $dir" -ForegroundColor Yellow
+        $path = Read-Host $(__('edit_file_prompt'))
+        if (-not $path) { return @() }
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            Write-Host "[$(__('msg_error'))] $(__('msg_file_not_exist'))!" -ForegroundColor Red
+            Start-Sleep -Milliseconds 800
+            return @()
+        }
+        return ,@($path)
+    }
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        $name = Split-Path $files[$i] -Leaf
+        $size = ""
+        try { $size = [math]::Round((Get-Item $files[$i]).Length / 1MB, 1); $size = " ($size MB)" } catch {}
+        Write-Host ("[{0}] {1}{2}" -f ($i + 1), $name, $size)
+    }
+    Write-Host "[M] $(__('edit_manual'))"
+    Write-Host ""
+    $choice = Read-Host "$(__('lora_multi'))"
+    if ([string]::IsNullOrWhiteSpace($choice)) { return @() }
+    if ($choice -eq 'M' -or $choice -eq 'm') {
+        $mp = Read-Host $(__('edit_file_prompt'))
+        if (-not $mp) { return @() }
+        if (-not (Test-Path -LiteralPath $mp -PathType Leaf)) {
+            Write-Host "[$(__('msg_error'))] $(__('msg_file_not_exist'))!" -ForegroundColor Red
+            Start-Sleep -Milliseconds 800
+            return @()
+        }
+        return ,@($mp)
+    }
+    $picked = @()
+    foreach ($tok in ($choice -split '\s+')) {
+        if (-not $tok) { continue }
+        $n = Parse-Index $tok
+        if ($null -ne $n -and $n -ge 1 -and $n -le $files.Count -and $files[$n - 1] -notin $picked) {
+            $picked += $files[$n - 1]
+        }
+    }
+    if ($picked.Count -eq 0) {
+        Write-Host "[$(__('msg_error'))] $(__('edit_invalid_choice'))" -ForegroundColor Red
+        Start-Sleep -Milliseconds 800
+    }
+    return ,$picked
+}
+
+# LoRA adapter list editor: one unified list of @{ path; scale } entries.
+# Scale 1.0 entries emit via --lora, others via --lora-scaled (see
+# Build-ArgList). A file can only appear once, so the two flags can never
+# load the same adapter twice.
+function Show-LoraMenu($config) {
+    while ($true) {
+        Clear-Host
+        Write-Host "============================================================" -ForegroundColor Cyan
+        Write-Host "           $(__('lora_title'))" -ForegroundColor Cyan
+        Write-Host "============================================================" -ForegroundColor Cyan
+        Write-Host ""
+        $entries = Normalize-LoraEntries $config.lora
+        if ($entries.Count -eq 0) {
+            Write-Host "  $(__('lora_none'))" -ForegroundColor DarkGray
+        } else {
+            for ($i = 0; $i -lt $entries.Count; $i++) {
+                $sc = if ([math]::Abs([double]$entries[$i].scale - 1.0) -lt 0.0001) { "" } else { " (x$($entries[$i].scale))" }
+                Write-Host ("  [{0}] {1}{2}" -f ($i + 1), (Split-Path $entries[$i].path -Leaf), $sc)
+            }
+        }
+        Write-Host ""
+        Write-Host "  [A] $(__('lora_add'))" -ForegroundColor Yellow
+        Write-Host "  [D] $(__('lora_del'))" -ForegroundColor Yellow
+        Write-Host "  [S] $(__('lora_scale'))" -ForegroundColor Yellow
+        Write-Host "  [C] $(__('lora_clear'))" -ForegroundColor Yellow
+        Write-Host "  [B] $(__('sub_back'))" -ForegroundColor Green
+        Write-Host ""
+        $choice = Read-Host $(__('sub_choice'))
+        switch ($choice.ToUpper()) {
+            "B" { return }
+            "A" {
+                $picked = Pick-Files-Multi $config.lora_dir
+                if ($picked.Count -gt 0) {
+                    $scale = Read-LoraScale
+                    foreach ($p in $picked) {
+                        if ($entries | Where-Object { $_.path -ieq $p }) {
+                            Write-Host "[$(__('msg_info'))] $(Split-Path $p -Leaf) $(__('lora_dup'))" -ForegroundColor DarkGray
+                        } else {
+                            $entries += @{ path = $p; scale = $scale }
+                            if ([math]::Abs($scale - 1.0) -ge 0.0001) { Warn-LoraScaledDrive $p }
+                        }
+                    }
+                    $config.lora = $entries
+                    Save-State $config
+                }
+            }
+            "D" {
+                if ($entries.Count -eq 0) { continue }
+                $n = Parse-Index (Read-Host "$(__('lora_del')) [1-$($entries.Count)]")
+                if ($null -ne $n -and $n -ge 1 -and $n -le $entries.Count) {
+                    $n -= 1
+                    $kept = @()
+                    for ($i = 0; $i -lt $entries.Count; $i++) { if ($i -ne $n) { $kept += $entries[$i] } }
+                    $entries = $kept
+                    $config.lora = $entries
+                    Save-State $config
+                } else {
+                    Write-Host "[$(__('msg_error'))] $(__('edit_invalid_choice'))" -ForegroundColor Red
+                    Start-Sleep -Milliseconds 800
+                }
+            }
+            "S" {
+                if ($entries.Count -eq 0) { continue }
+                $n = Parse-Index (Read-Host "$(__('lora_scale')) [1-$($entries.Count)]")
+                if ($null -ne $n -and $n -ge 1 -and $n -le $entries.Count) {
+                    $n -= 1
+                    $entries[$n].scale = Read-LoraScale
+                    if ([math]::Abs([double]$entries[$n].scale - 1.0) -ge 0.0001) { Warn-LoraScaledDrive $entries[$n].path }
+                    $config.lora = $entries
+                    Save-State $config
+                } else {
+                    Write-Host "[$(__('msg_error'))] $(__('edit_invalid_choice'))" -ForegroundColor Red
+                    Start-Sleep -Milliseconds 800
+                }
+            }
+            "C" {
+                $config.lora = @()
+                Save-State $config
+            }
+        }
+    }
 }
 
 function Show-ExtraArgsMenu($config) {
@@ -1882,7 +2120,7 @@ function Build-ArgList($config) {
         if ($meta.Always) { }  # always emit
         elseif ($meta.Type -eq "bool" -and $val -eq $meta.Default) { continue }
         elseif ($meta.Type -eq "float" -and [math]::Abs([double]$val - [double]$meta.Default) -lt 0.0001) { continue }
-        elseif ($meta.Type -ne "bool" -and $meta.Type -ne "float" -and [string]$val -eq [string]$meta.Default) { continue }
+        elseif ($meta.Type -ne "bool" -and $meta.Type -ne "float" -and $meta.Type -ne "filelist" -and [string]$val -eq [string]$meta.Default) { continue }
 
         $flag = $meta.Flag
 
@@ -1926,8 +2164,33 @@ function Build-ArgList($config) {
                     $list.Add($val)
                 }
             }
-            "flag" {
-                if ($val) { $list.Add($flag) }
+            "filelist" {
+                # Unified adapter list: scale 1.0 goes through --lora
+                # (comma-joined absolute paths); other scales go through
+                # --lora-scaled with paths made relative to the server dir
+                # (upstream splits on every ':', so absolute Windows paths
+                # would break there).
+                if ($val -and $val.Count -gt 0) {
+                    $plain = @(); $scaled = @()
+                    foreach ($e in (Normalize-LoraEntries $val)) {
+                        if ([math]::Abs([double]$e.scale - 1.0) -lt 0.0001) { $plain += $e.path }
+                        else {
+                            $rel = Get-RelativeToServer $e.path
+                            # An absolute Windows path cannot be expressed in
+                            # --lora-scaled (upstream splits on every ':'), so
+                            # fall back to --lora at scale 1.0 rather than emit
+                            # a flag that fails parsing and kills the startup.
+                            if ($rel -eq $e.path -and $e.path -match '^[A-Za-z]:\\') {
+                                Write-Host "[$(__('msg_warning'))] $(__('lora_scale_warn')): $($e.path)" -ForegroundColor Yellow
+                                $plain += $e.path
+                            } else {
+                                $scaled += "${rel}:$(([double]$e.scale).ToString('0.######', [System.Globalization.CultureInfo]::InvariantCulture))"
+                            }
+                        }
+                    }
+                    if ($plain.Count -gt 0) { $list.Add($flag); $list.Add(($plain -join ",")) }
+                    if ($scaled.Count -gt 0) { $list.Add("--lora-scaled"); $list.Add(($scaled -join ",")) }
+                }
             }
             default {
                 if ($val) {
@@ -2000,7 +2263,7 @@ function Test-HasSecrets($config) {
     if ($config.hf_token -or $config.api_key) { return $true }
     foreach ($entry in @($config.extra_args)) {
         $toks = Split-ExtraArgs $entry
-        if ($toks.Count -gt 0 -and $toks[0] -in @('--api-key', '-hft', '--hf-token')) { return $true }
+        if ($toks.Count -gt 0 -and ($toks[0] -in @('--api-key', '-hft', '--hf-token') -or $toks[0] -match '^--(api-key|hf-token)=' -or $toks[0] -match '^-hft=')) { return $true }
     }
     return $false
 }
@@ -2037,6 +2300,7 @@ function Show-PathsMenu($config) {
         Write-Host "  $(__('main_config')): $($config.model_dir)" -ForegroundColor DarkGray
         Write-Host "  $(__('main_mmproj_label')): $($config.mmproj_dir)" -ForegroundColor DarkGray
         Write-Host "  $(__('main_draft_label')): $($config.draft_dir)" -ForegroundColor DarkGray
+        Write-Host "  $(__('main_lora_label')): $($config.lora_dir)" -ForegroundColor DarkGray
         $srvDisp = $(if ($script:Server) { $script:Server.Dir } else { $(__('srv_not_found')) })
         Write-Host "  $(__('srv_label')): $srvDisp" -ForegroundColor $(if ($script:Server) { 'DarkGray' } else { 'Red' })
         Write-Host ""
@@ -2044,6 +2308,7 @@ function Show-PathsMenu($config) {
         Write-Host "  [D] $(__('main_chdir'))" -ForegroundColor Yellow
         Write-Host "  [P] $(__('main_chmmprojdir'))" -ForegroundColor Yellow
         Write-Host "  [Y] $(__('main_chdraftdir'))" -ForegroundColor Yellow
+        Write-Host "  [L] $(__('main_chloradir'))" -ForegroundColor Yellow
         Write-Host "  [S] $(__('main_chserver'))" -ForegroundColor Yellow
         Write-Host "  [B] $(__('sub_back'))" -ForegroundColor Green
         Write-Host ""
@@ -2053,6 +2318,7 @@ function Show-PathsMenu($config) {
             "D" { $config = Set-DirPrompt $config 'model_dir' 'msg_model_dir' 'msg_dir_updated' }
             "P" { $config = Set-DirPrompt $config 'mmproj_dir' 'msg_mmproj_dir' 'msg_mmproj_dir_updated' }
             "Y" { $config = Set-DirPrompt $config 'draft_dir' 'msg_draft_dir' 'msg_draft_dir_updated' }
+            "L" { $config = Set-DirPrompt $config 'lora_dir' 'msg_lora_dir' 'msg_lora_dir_updated' }
             "S" { [void](Read-ServerPath -config $config) }
         }
     }
@@ -2068,14 +2334,21 @@ function Show-Help($config) {
     Write-Host "           $(__('help_title'))" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor Cyan
     Write-Host ""
+    Write-Host "  $(__('help_before'))" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "  $(__('help_first'))" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "  $(__('help_startstop'))" -ForegroundColor DarkGray
+    Write-Host ""
     Write-Host "  $(__('help_cats'))" -ForegroundColor Yellow
     Write-Host ""
     Write-Host "  $(__('help_actions'))" -ForegroundColor Yellow
     Write-Host "  $(__('help_actions2'))" -ForegroundColor Yellow
     Write-Host "  $(__('help_actions3'))" -ForegroundColor Yellow
     Write-Host ""
+    Write-Host "  $(__('help_marks'))" -ForegroundColor DarkGray
     Write-Host "  $(__('help_edit'))" -ForegroundColor DarkGray
-    Write-Host "  $(__('help_ctrlc'))" -ForegroundColor DarkGray
+    Write-Host "  $(__('help_persist'))" -ForegroundColor DarkGray
     Write-Host ""
     Read-Host $(__('msg_press_enter'))
 }
@@ -2150,6 +2423,8 @@ function Show-MainMenu($config) {
     Write-Host "$(__('main_config')): $($config.model_dir)" -ForegroundColor DarkGray
     Write-Host "  $(__('main_mmproj_label')): $($config.mmproj_dir)" -ForegroundColor DarkGray
     Write-Host "  $(__('main_draft_label')): $($config.draft_dir)" -ForegroundColor DarkGray
+    $loraCount = (Normalize-LoraEntries $config.lora).Count
+    Write-Host "  $(__('main_lora_label')): $($config.lora_dir)  ($loraCount $(__('main_lora_loaded')))" -ForegroundColor DarkGray
     Write-Host "  $(__('main_extra_label')): $(@($config.extra_args).Count)" -ForegroundColor DarkGray
     $srvDisp = $(if ($script:Server) { $script:Server.Dir } else { $(__('srv_not_found')) })
     $srvColor = $(if ($script:Server) { 'White' } else { 'Red' })
@@ -2201,9 +2476,7 @@ function Show-MainMenu($config) {
     Write-Host "=== $(__('main_actions')) ===" -ForegroundColor Cyan
     Write-Host "  --- $(__('main_grp_run')) ---" -ForegroundColor DarkGray
     Write-Host "  [S] $(__('main_start'))" -ForegroundColor Green
-    Write-Host "  [M] $(__('main_chmodel'))"
     Write-Host "  [P] $(__('main_paths'))"
-    Write-Host "  [V] $(__('main_view'))"
     Write-Host "  [C] $(__('main_copy'))"
     Write-Host ""
     Write-Host "  --- $(__('main_grp_profile')) ---" -ForegroundColor DarkGray
@@ -2275,6 +2548,21 @@ if ($ServerExe) {
         $config.server_exe = $probe.Exe       # and every run after it
         Save-State $config
         Write-Host "[$(__('msg_ok'))] $(__('srv_saved')): $($probe.Exe)" -ForegroundColor Green
+    }
+}
+
+# First-run gate: the model directory is the only mandatory setting
+# (mmproj / draft / lora are all optional). Nothing else is shown until it
+# points at a real folder.
+while (-not $config.model_dir -or -not (Test-Path -LiteralPath $config.model_dir -PathType Container)) {
+    Write-Host ""
+    $val = Read-Host "$(__('msg_model_dir')) ($(__('edit_current')): $($config.model_dir)) $(__('edit_enter_dir'))"
+    if ($val -and (Test-Path -LiteralPath $val -PathType Container)) {
+        $config.model_dir = $val
+        Save-State $config
+        Write-Host "[$(__('msg_ok'))] $(__('msg_dir_updated'))!" -ForegroundColor Green
+    } else {
+        Write-Host "[$(__('msg_error'))] $(__('msg_dir_noexist'))!" -ForegroundColor Red
     }
 }
 
@@ -2360,10 +2648,13 @@ while ($true) {
             # Quote with the same rules Build-Command uses for display, and pass the
             # joined string verbatim so Start-Process cannot re-quote it.
             $argLine = ($argList | ForEach-Object { Quote-Arg $_ }) -join ' '
-            # Server stderr (all its logs) goes to a timestamped file next to the
-            # launcher so a crash leaves evidence after the menu redraws; the
-            # wait loop tails the file so the console still shows live output.
-            $logFile = Join-Path $scriptDir ("server-log-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + ".txt")
+            # Server stderr (all its logs) goes to a timestamped file in the
+            # log\ subfolder so a crash leaves evidence after the menu redraws;
+            # the wait loop tails the file so the console still shows live
+            # output.
+            $logDir = Join-Path $scriptDir 'log'
+            if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+            $logFile = Join-Path $logDir ("server-log-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + ".txt")
             try {
                 $process = Start-Process -FilePath $exePath `
                     -ArgumentList $argLine `
@@ -2402,6 +2693,8 @@ while ($true) {
 
             Write-Host ""
             Write-Host "$(__('srv_running'))" -ForegroundColor Cyan
+            $srvPort = if ($config.port) { $config.port } else { 9931 }
+            Write-Host "  http://127.0.0.1:$srvPort" -ForegroundColor Yellow
             Write-Host ""
 
             $logState = @{ Pos = 0; Partial = '' }
@@ -2484,31 +2777,11 @@ while ($true) {
             }
             Read-Host $(__('msg_press_enter'))
         }
-        "M" {
-            $config.model = Select-Model $config
-        }
         "P" {
             $config = Show-PathsMenu $config
         }
         "E" {
             $config = Show-ExtraArgsMenu $config
-        }
-        "V" {
-            if (-not $config.model -or -not (Test-Path $config.model)) {
-                Write-Host "[$(__('msg_error'))] $(__('msg_no_model'))!" -ForegroundColor Red
-                Read-Host $(__('msg_press_enter'))
-                continue
-            }
-            if (-not $script:Server -and -not (Read-ServerPath -config $config -Why "$(__('srv_ask_first'))")) {
-                Read-Host $(__('msg_press_enter'))
-                continue
-            }
-            $cmd = Build-Command $config
-            Write-Host ""
-            Write-Host "$(__('msg_full_cmd')):" -ForegroundColor Cyan
-            Write-Host (Mask-Secrets $cmd) -ForegroundColor Yellow
-            Write-Host ""
-            Read-Host $(__('msg_press_enter'))
         }
         "U" {
             # One-shot device detection: no config/state is touched
@@ -2539,8 +2812,9 @@ while ($true) {
         }
         "?" { Show-Help $config }
         default {
-            if ($catMap.ContainsKey($choice)) {
-                $config = Show-SubMenu $config $catMap[$choice].Cat (__($catMap[$choice].TitleKey))
+            $upper = $choice.ToUpper()
+            if ($catMap.ContainsKey($upper)) {
+                $config = Show-SubMenu $config $catMap[$upper].Cat (__($catMap[$upper].TitleKey))
             } elseif ($choice -ne '') {
                 Write-Host "[$(__('msg_error'))] $(__('edit_invalid_choice'))" -ForegroundColor Red
                 Start-Sleep -Milliseconds 500

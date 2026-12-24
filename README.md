@@ -21,8 +21,8 @@ server — no hand-written command lines.
 - **Safe stop**: while the server runs, only `Esc` asks to stop, and only a
   `Y` confirmation actually stops it. `Ctrl+C` is swallowed and does nothing.
 - **Server logs**: stderr is written to a timestamped `server-log-*.txt`
-  next to the launcher and tailed live in the console.
-- **Tests**: `launcher\tests\Verify-Launcher.ps1` — 58 checks for quoting,
+  in a `log` subfolder and tailed live in the console.
+- **Tests**: `launcher\tests\Verify-Launcher.ps1` — 77 checks for quoting,
   validation, persistence round-trips and display logic.
 
 ## Requirements

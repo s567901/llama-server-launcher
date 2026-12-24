@@ -134,5 +134,55 @@ Check 'Test-ServerCandidate folder resolves to exe' ((Test-ServerCandidate -Valu
 Remove-Item $dummyDir -Recurse -Force
 Check 'samplers underscore name top_k' (((Validate-ParamValue 'samplers' 'top_k')[1]) -eq 'top_k')
 
+# --- lora filelist (unified entries with per-adapter scale) ---
+$cfgL = Get-DefaultConfig
+$cfgL.lora = @(@{ path = 'K:\loras\a.gguf'; scale = 1.0 }, @{ path = 'K:\loras\b.gguf'; scale = 1.0 })
+Check 'lora scale 1.0 emits one --lora with comma-joined paths' (((Build-ArgList $cfgL) -join ' ') -match '--lora K:\\loras\\a\.gguf,K:\\loras\\b\.gguf')
+Check 'lora display shows count' ((Get-DisplayValueText $cfgL 'lora') -eq '2 adapter(s)')
+$cfgL2 = Get-DefaultConfig
+Check 'empty lora emits nothing' (-not ((Build-ArgList $cfgL2) -contains '--lora'))
+Check 'default config has lora_dir key' ($cfgL2.ContainsKey('lora_dir'))
+$script:Server = @{ Dir = 'I:\llama.cpp\infra\build-1220\build\bin'; Exe = 'I:\llama.cpp\infra\build-1220\build\bin\llama-server.exe' }
+$cfgL3 = Get-DefaultConfig
+$cfgL3.lora = @(@{ path = 'I:\llama.cpp\loras\a.gguf'; scale = 1.1 }, @{ path = 'I:\llama.cpp\loras\b.gguf'; scale = 0.5 }, @{ path = 'K:\loras\c.gguf'; scale = 1.0 })
+Check 'scaled adapters emit --lora-scaled (relative)' (((Build-ArgList $cfgL3) -join ' ') -match '--lora-scaled \.\.\\\.\.\\\.\.\\\.\.\\loras\\a\.gguf:1\.1,\.\.\\\.\.\\\.\.\\\.\.\\loras\\b\.gguf:0\.5')
+Check 'mixed emits --lora for scale 1.0 only' (((Build-ArgList $cfgL3) -join ' ') -match '--lora K:\\loras\\c\.gguf(?!,)')
+$script:Server = $null
+$norm = Normalize-LoraEntries @('K:\loras\a.gguf', 'K:\loras\b.gguf')
+Check 'Normalize-LoraEntries legacy strings get scale 1.0' ($norm.Count -eq 2 -and $norm[0].path -eq 'K:\loras\a.gguf' -and $norm[0].scale -eq 1.0)
+Check 'Normalize-LoraEntries bad scale falls back to 1.0' ((Normalize-LoraEntries @([PSCustomObject]@{ path = 'a.gguf'; scale = 'abc' }))[0].scale -eq 1.0)
+Check 'Normalize-LoraEntries NaN scale falls back to 1.0' ((Normalize-LoraEntries @([PSCustomObject]@{ path = 'a.gguf'; scale = 'NaN' }))[0].scale -eq 1.0)
+Check 'Normalize-LoraEntries dedupes and drops empty paths' ((Normalize-LoraEntries @([PSCustomObject]@{ path = 'a.gguf'; scale = 1.0 }, [PSCustomObject]@{ path = 'A.GGUF'; scale = 2.0 }, [PSCustomObject]@{ path = ''; scale = 2.0 })).Count -eq 1)
+Check 'Normalize-LoraEntries null returns empty array' (@(Normalize-LoraEntries $null).Count -eq 0)
+$script:Server = @{ Dir = 'I:\llama.cpp\infra\build-1220\build\bin'; Exe = 'I:\llama.cpp\infra\build-1220\build\bin\llama-server.exe' }
+Check 'Get-RelativeToServer same drive' ((Get-RelativeToServer 'I:\llama.cpp\loras\a.gguf') -eq '..\..\..\..\loras\a.gguf')
+Check 'Get-RelativeToServer cross drive unchanged' ((Get-RelativeToServer 'K:\loras\a.gguf') -eq 'K:\loras\a.gguf')
+$cfgL6 = Get-DefaultConfig
+$cfgL6.lora = @([PSCustomObject]@{ path = 'K:\loras\a.gguf'; scale = 1.1 })
+Check 'Build-ArgList PSCustomObject entries emit' (((Build-ArgList $cfgL6) -join ' ') -match '--lora K:\\loras\\a\.gguf')
+$script:Server = @{ Dir = 'I:\llama.cpp\infra\build-1220\build\bin'; Exe = 'I:\llama.cpp\infra\build-1220\build\bin\llama-server.exe' }
+$cfgL6.lora = @(@{ path = 'I:\llama.cpp\loras\a.gguf'; scale = 1.1 })
+Check 'Build-ArgList same-drive scaled uses relative path' (((Build-ArgList $cfgL6) -join ' ') -match '--lora-scaled \.\.\\\.\.\\\.\.\\\.\.\\loras\\a\.gguf:1\.1')
+$script:Server = $null
+$tmpL = Join-Path ([System.IO.Path]::GetTempPath()) "verify-lora-$PID.json"
+$cfgL.lora_dir = 'K:\loras'
+Save-State $cfgL $tmpL
+$cfgL4 = Get-DefaultConfig
+Apply-State $cfgL4 (Load-State $tmpL)
+Check 'state round-trip lora entries' (@($cfgL4.lora).Count -eq 2 -and $cfgL4.lora[0].path -eq 'K:\loras\a.gguf' -and $cfgL4.lora[1].scale -eq 1.0)
+Check 'state round-trip lora_dir' ($cfgL4.lora_dir -eq 'K:\loras')
+$tmpL2 = Join-Path ([System.IO.Path]::GetTempPath()) "verify-lora-legacy-$PID.json"
+@{ schema_version = 1; lora_scaled = 'K:\loras\a.gguf:1.1,loras\b.gguf:0.5' } | ConvertTo-Json | Set-Content -Path $tmpL2 -Encoding UTF8
+$cfgL5 = Get-DefaultConfig
+Apply-State $cfgL5 (Load-State $tmpL2)
+Check 'legacy lora_scaled migrates to entries' (@($cfgL5.lora).Count -eq 2 -and $cfgL5.lora[0].path -eq 'K:\loras\a.gguf' -and $cfgL5.lora[0].scale -eq 1.1 -and $cfgL5.lora[1].path -eq 'loras\b.gguf')
+$tmpL3 = Join-Path ([System.IO.Path]::GetTempPath()) "verify-lora-order-$PID.json"
+# lora_scaled written BEFORE lora: migration must still merge (two-pass)
+'{"schema_version":1,"lora_scaled":"K:\\loras\\x.gguf:2.0","lora":"@@JSON@@[{\"path\":\"K:\\\\loras\\\\y.gguf\",\"scale\":1.0}]"}' | Set-Content -Path $tmpL3 -Encoding UTF8
+$cfgL7 = Get-DefaultConfig
+Apply-State $cfgL7 (Load-State $tmpL3)
+Check 'migration order-independent (lora_scaled first)' (@($cfgL7.lora).Count -eq 2 -and ($cfgL7.lora | Where-Object { $_.path -eq 'K:\loras\x.gguf' }).scale -eq 2.0 -and ($cfgL7.lora | Where-Object { $_.path -eq 'K:\loras\y.gguf' }).scale -eq 1.0)
+Remove-Item $tmpL, $tmpL2, $tmpL3 -ErrorAction SilentlyContinue
+
 Write-Host ("`n{0} failure(s)" -f $fail)
 if ($fail -gt 0) { exit 1 }

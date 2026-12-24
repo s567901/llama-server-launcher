@@ -9,7 +9,7 @@ Model file to load. Must be a .gguf quantized model file.
 Path to a .gguf file (default: none).
 The only parameter that MUST be set - the server cannot start
 without a model.
-Use [M] in the main menu or the model directory browser to select it.
+Use [1] (Model) or the model directory browser to select it.
 "@
     mmproj = @"
 Multimodal projector for vision/audio models (image, audio input).
@@ -361,6 +361,13 @@ on = one shared KV buffer, less total memory, slots share
 capacity; off = each slot has its own buffer.
 Pairs with cache_idle_slots: idle slots are only cleared when
 unified KV is on.
+"@
+    kv_unified_per_slot = @"
+Per-slot context cap when --kv-unified is on.
+With a shared KV pool, each slot may use at most N tokens,
+no matter how much pool space is free. The pool itself is
+still sized by -c (or n_parallel * N when -c is unset).
+0 = unset (default), no cap.
 "@
     cache_idle_slots = @"
 Save and clear idle slots to free memory.
@@ -1260,14 +1267,10 @@ Part of the ngram-map-k4v speculative type.
     # ---- LoRA & Control Vectors ----
     lora = @"
 LoRA adapter(s) applied at runtime on top of the base model.
-Comma-separated adapter paths (default: none).
+Each adapter has its own scale factor (default 1.0); scale 1.0
+adapters emit via --lora, others via --lora-scaled.
 Fine-tuned weight modifications without retraining the base
 model; multiple adapters can be stacked.
-"@
-    lora_scaled = @"
-LoRA adapters with custom scale factors.
-Format FNAME:SCALE,... e.g. 'style.lora:0.5' (default: none).
-1.0 = full strength; 0.5 = half strength.
 "@
     lora_init_without_apply = @"
 Load LoRA adapters without applying them immediately.

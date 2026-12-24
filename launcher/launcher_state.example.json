@@ -6,6 +6,7 @@
     "model_dir": "",
     "mmproj_dir": "",
     "draft_dir": "",
+    "lora_dir": "",
     "extra_args": [],
     "server_exe": "",
     "last_profile": "",
