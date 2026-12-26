@@ -1,5 +1,57 @@
 # llama-server Launcher — Changelog
 
+## v1.2
+
+### Highlights
+
+- **Complete parameter coverage (266 parameters)**: audited against
+  `llama-server --help` and added 41 parameters — 30 tunable
+  parameters plus 11 model preset shortcuts:
+  - Speculative: `--spec-draft-n-ubatch`, `--spec-synth-len`,
+    `--spec-synth-rates`, `--spec-draft-sampling`
+  - MoE: `-cmoe`, `--moe-cache-mib`, `--moe-cache-cpu-share`,
+    `--moe-cache-fit`, `-ncffn`
+  - Model: `-lzm`, `--list-devices`, `--check-tensors`, `--ple`,
+    plus 11 presets (`--fim-qwen-*`, `--gpt-oss-*`, `--vision-gemma-*`,
+    `--embd-gemma-default`)
+  - Logging: `--log-jsonl`; KV Cache: disk prompt cache (`-cdisk`,
+    `--cache-disk-max-size`, `--cache-disk-min-tokens`) and
+    `--kv-unified-preempt`
+  - Multimodal: `--video-fps`, `--video-timestamp-interval`, `--tts-lang`,
+    `--tts-voice`
+  - Server: `--connect`, `--connect-code`, `--models-memory-margin`,
+    `--service-sock`, `--ui-mcp-proxy-allow-private-urls`,
+    `--allow-unauthenticated-tools`, `--media-allow-private-urls`
+  - Chat: `--chat-input-special`
+
+### Fixes
+
+- **First-run order unified**: the `?` help and the READMEs now say the
+  launcher first asks for the model directory (the only required setting),
+  then where `llama-server.exe` is — matching the actual startup flow.
+
+---
+
+## v1.2（中文）
+
+### 主要更新
+
+- **参数全覆盖（266 个）**：对照 `llama-server --help` 审计，新增 41 个——30 个可调参数 + 11 个模型预设快捷方式：
+  - 推测解码：`--spec-draft-n-ubatch`、`--spec-synth-len`、`--spec-synth-rates`、`--spec-draft-sampling`
+  - MoE：`-cmoe`、`--moe-cache-mib`、`--moe-cache-cpu-share`、`--moe-cache-fit`、`-ncffn`
+  - 模型：`-lzm`、`--list-devices`、`--check-tensors`、`--ple`，以及 11 个预设（`--fim-qwen-*`、`--gpt-oss-*`、`--vision-gemma-*`、`--embd-gemma-default`）
+  - 日志：`--log-jsonl`；KV Cache：磁盘提示缓存（`-cdisk`、`--cache-disk-max-size`、`--cache-disk-min-tokens`）与 `--kv-unified-preempt`
+  - 多模态：`--video-fps`、`--video-timestamp-interval`、`--tts-lang`、`--tts-voice`
+  - 服务端：`--connect`、`--connect-code`、`--models-memory-margin`、`--service-sock`、`--ui-mcp-proxy-allow-private-urls`、`--allow-unauthenticated-tools`、`--media-allow-private-urls`
+  - 对话：`--chat-input-special`
+
+### 修复
+
+- **首次运行顺序统一**：`?` 帮助与 README 都改为"先问模型目录（唯一
+  必填），再问服务端"，与实际启动流程一致，不再前后矛盾。
+
+---
+
 ## v1.1
 
 ### Highlights

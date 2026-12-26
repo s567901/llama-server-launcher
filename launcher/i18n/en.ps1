@@ -1441,4 +1441,207 @@ Prompt string (default: none).
 For multi-turn interactive mode: generation stops at the marker
 so the next user turn can start.
 "@
+    # ---- v1.2 additions ----
+    spec_draft_n_ubatch = @"
+Physical maximum batch size of the draft context.
+Integer (default: 0 = same as ubatch_size).
+Use a smaller value to spare VRAM for the draft model.
+"@
+    spec_synth_len = @"
+Target mean synthetic acceptance length, including the target token.
+Integer (default: 0).
+Benchmarking only: used to synthesize acceptance statistics.
+"@
+    spec_synth_rates = @"
+Comma-separated unconditional per-position synthetic acceptance probabilities.
+String (default: none).
+Benchmarking only: e.g. 0.9,0.8,0.7.
+"@
+    spec_draft_sampling = @"
+How the draft is sampled: greedy takes its argmax, probabilistic
+samples it and the target verifies by rejection sampling.
+One of: greedy, probabilistic (default: greedy).
+"@
+    cpu_moe = @"
+Keep all Mixture of Experts (MoE) expert weights in the CPU.
+On = all experts stay on CPU (default: off).
+Only meaningful for MoE models.
+"@
+    moe_cache_mib = @"
+GPU cache size in MiB for MoE experts kept in the CPU.
+Integer in MiB (default: 0 = disabled).
+With multiple GPUs the cache is split like the layers.
+"@
+    moe_cache_cpu_share = @"
+Share of MoE cache misses that the CPU computes from host experts
+instead of uploading them to the GPU once the cache is full.
+Float from 0 to 1 (default: 0.0).
+"@
+    moe_cache_fit = @"
+Pick the MoE cache arguments that are not given from the free memory
+and the CPUs: experts kept in CPU, --moe-cache-mib, --load-mode,
+--threads, --threads-batch, --ubatch-size and --batch-size.
+On = auto-fit (default: off).
+"@
+    n_cpu_ffn = @"
+Keep the dense FFN weights of the first N layers in the CPU.
+Integer (default: 0).
+For dense models; for MoE expert weights use --n-cpu-moe.
+"@
+    lazy_mode = @"
+On-demand reading of certain tensors (e.g. per-layer embeddings).
+One of: auto, on, off (default: auto).
+on = read rows from disk on demand (requires mmap);
+auto = on, but only for tensors larger than 4 GiB;
+off = always keep them resident.
+"@
+    list_devices = @"
+Print the list of available devices and exit.
+On = list devices and stop (default: off).
+Diagnostic only; the server does not start.
+"@
+    check_tensors = @"
+Check model tensor data for invalid values.
+On = verify tensors at load (default: off).
+Useful when a GGUF looks corrupt.
+"@
+    shard = @"
+Extra GGUF shards for the model, comma separated.
+String of paths (default: none).
+May be given more than once; paths may live on different drives.
+--ple is an alias for --shard.
+"@
+    embd_gemma_default = @"
+Preset: load the Gemma embeddings model with default settings.
+One-shot model shortcut (default: off).
+"@
+    fim_qwen_1_5b_default = @"
+Preset: Qwen FIM 1.5B with default settings.
+One-shot model shortcut (default: off).
+"@
+    fim_qwen_3b_default = @"
+Preset: Qwen FIM 3B with default settings.
+One-shot model shortcut (default: off).
+"@
+    fim_qwen_7b_default = @"
+Preset: Qwen FIM 7B with default settings.
+One-shot model shortcut (default: off).
+"@
+    fim_qwen_7b_spec = @"
+Preset: Qwen FIM 7B with speculative decoding defaults.
+One-shot model shortcut (default: off).
+"@
+    fim_qwen_14b_spec = @"
+Preset: Qwen FIM 14B with speculative decoding defaults.
+One-shot model shortcut (default: off).
+"@
+    fim_qwen_30b_default = @"
+Preset: Qwen FIM 30B with default settings.
+One-shot model shortcut (default: off).
+"@
+    gpt_oss_20b_default = @"
+Preset: gpt-oss 20B with default settings.
+One-shot model shortcut (default: off).
+"@
+    gpt_oss_120b_default = @"
+Preset: gpt-oss 120B with default settings.
+One-shot model shortcut (default: off).
+"@
+    vision_gemma_4b_default = @"
+Preset: Gemma vision 4B with default settings.
+One-shot model shortcut (default: off).
+"@
+    vision_gemma_12b_default = @"
+Preset: Gemma vision 12B with default settings.
+One-shot model shortcut (default: off).
+"@
+    log_jsonl = @"
+Log as JSONL (one JSON object per line) to stdout.
+On = JSONL logging (default: off).
+Also disables colored logging.
+"@
+    cache_disk = @"
+Experimental: directory of the disk prompt cache.
+Path (default: disabled).
+Prompts dropped from the RAM cache are saved there and loaded back
+when needed, also after a restart. Requires cache-ram.
+"@
+    cache_disk_max_size = @"
+Maximum size of the disk prompt cache directory in MiB.
+Integer in MiB (default: -1 = no limit).
+The oldest files are removed first when over the limit.
+"@
+    cache_disk_min_tokens = @"
+Minimum number of tokens for a prompt to be saved to the disk
+prompt cache (and to gain when one is loaded).
+Integer (default: 1024).
+Fewer tokens are faster to process again than to load.
+"@
+    kv_unified_preempt = @"
+When the unified KV cache is full, pause the newest request and
+recompute it later instead of failing.
+On = preempt (default: on).
+Requires --kv-unified.
+"@
+    video_fps = @"
+Target video frame rate.
+Float (default: 4.0).
+"@
+    video_timestamp_interval = @"
+Interval in milliseconds between text timestamps.
+Integer in ms (default: 5000).
+"@
+    tts_lang = @"
+Language (ISO 639-1) for audio generation.
+String (default: none).
+See docs/multimodal/tts.md for per-model usage notes.
+"@
+    tts_voice = @"
+Voice for audio generation (model-dependent).
+String (default: none).
+See docs/multimodal/tts.md for per-model usage notes.
+"@
+    connect = @"
+Experimental: open a peer-to-peer tunnel for the server using
+llama-connect.
+On = enable tunnel (default: off).
+"@
+    connect_code = @"
+Manually specify a 40-character code for --connect.
+String (default: generate a new one for each run).
+"@
+    models_memory_margin = @"
+For router server: MiB of device memory to keep free per device.
+Integer in MiB (default: 0 = disabled).
+Unload LRU models until a new one fits.
+"@
+    service_sock = @"
+For router server: UNIX socket (ending in .sock) of the service API.
+Path (default: disabled).
+Used by 'llama service'.
+"@
+    ui_mcp_proxy_allow_private_urls = @"
+Allow the MCP CORS proxy to reach local or private addresses
+(e.g. MCP servers on localhost or LAN).
+On = allow private URLs (default: off).
+Anyone who can reach the proxy can then reach your local network.
+Only has effect with --ui-mcp-proxy.
+"@
+    allow_unauthenticated_tools = @"
+Allow server tools, MCP servers or MCP proxy on a non-loopback
+address without an API key.
+On = allow (default: off).
+Only for trusted networks.
+"@
+    media_allow_private_urls = @"
+Allow http(s) media URLs (e.g. image_url) that point to local or
+private addresses.
+On = allow (default: off).
+"@
+    chat_input_special = @"
+Experimental: whether to parse special tokens from user input
+messages in chat completions.
+On = parse special tokens (default: on).
+Does not affect the raw /completions endpoint.
+"@
 }

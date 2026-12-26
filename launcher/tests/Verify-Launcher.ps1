@@ -184,5 +184,67 @@ Apply-State $cfgL7 (Load-State $tmpL3)
 Check 'migration order-independent (lora_scaled first)' (@($cfgL7.lora).Count -eq 2 -and ($cfgL7.lora | Where-Object { $_.path -eq 'K:\loras\x.gguf' }).scale -eq 2.0 -and ($cfgL7.lora | Where-Object { $_.path -eq 'K:\loras\y.gguf' }).scale -eq 1.0)
 Remove-Item $tmpL, $tmpL2, $tmpL3 -ErrorAction SilentlyContinue
 
+# ---- v1.2 additions ----
+$cfgV12 = Get-DefaultConfig
+$cfgV12.spec_draft_n_ubatch = 512
+$cfgV12.spec_synth_rates = '0.9,0.8,0.7'
+$cfgV12.spec_draft_sampling = 'probabilistic'
+$cfgV12.cpu_moe = $true
+$cfgV12.moe_cache_mib = 4096
+$cfgV12.moe_cache_cpu_share = 0.5
+$cfgV12.n_cpu_ffn = 4
+$cfgV12.lazy_mode = 'on'
+$cfgV12.shard = 'K:\models\shard1.gguf,K:\models\shard2.gguf'
+$cfgV12.log_jsonl = $true
+$cfgV12.cache_disk = 'K:\cache'
+$cfgV12.cache_disk_max_size = 10240
+$cfgV12.cache_disk_min_tokens = 2048
+$cfgV12.kv_unified_preempt = $false
+$cfgV12.video_fps = 8.0
+$cfgV12.tts_lang = 'zh'
+$cfgV12.connect = $true
+$cfgV12.chat_input_special = $false
+$cfgV12.fim_qwen_7b_default = $true
+$outV12 = (Build-ArgList $cfgV12) -join ' '
+Check 'v1.2 int emission' ($outV12 -match '--spec-draft-n-ubatch 512' -and $outV12 -match '--moe-cache-mib 4096' -and $outV12 -match '-ncffn 4')
+Check 'v1.2 float emission' ($outV12 -match '--moe-cache-cpu-share 0\.5' -and $outV12 -match '--video-fps 8')
+Check 'v1.2 enum emission' ($outV12 -match '--spec-draft-sampling probabilistic' -and $outV12 -match '-lzm on')
+Check 'v1.2 string emission' ($outV12 -match '--spec-synth-rates 0\.9,0\.8,0\.7' -and $outV12 -match '-cdisk K:\\cache' -and $outV12 -match '--tts-lang zh' -and $outV12 -match '--ple K:\\models\\shard1\.gguf,K:\\models\\shard2\.gguf')
+Check 'v1.2 bool emission' ($outV12 -match '-cmoe' -and $outV12 -match '--log-jsonl' -and $outV12 -match '--connect(?=\s|$)' -and $outV12 -match '--fim-qwen-7b-default')
+Check 'v1.2 FlagOff emission' ($outV12 -match '--no-kv-unified-preempt' -and $outV12 -match '--no-chat-input-special')
+Check 'v1.2 defaults unsent' ((Build-ArgList (Get-DefaultConfig)) -join ' ' -notmatch 'kv-unified-preempt|chat-input-special|log-jsonl|spec-draft-n-ubatch')
+Check 'Validate v1.2 ranges' ((Validate-ParamValue 'moe_cache_cpu_share' 1.5)[0] -eq $false -and (Validate-ParamValue 'lazy_mode' 'bogus')[0] -eq $false -and (Validate-ParamValue 'cache_disk_max_size' -2)[0] -eq $false -and (Validate-ParamValue 'spec_draft_sampling' 'probabilistic')[0] -eq $true)
+
+# ---- v1.2 additions (remaining keys) ----
+$cfgV13 = Get-DefaultConfig
+$cfgV13.list_devices = $true
+$cfgV13.check_tensors = $true
+$cfgV13.embd_gemma_default = $true
+$cfgV13.fim_qwen_1_5b_default = $true
+$cfgV13.fim_qwen_3b_default = $true
+$cfgV13.fim_qwen_7b_default = $true
+$cfgV13.fim_qwen_7b_spec = $true
+$cfgV13.fim_qwen_14b_spec = $true
+$cfgV13.fim_qwen_30b_default = $true
+$cfgV13.gpt_oss_20b_default = $true
+$cfgV13.gpt_oss_120b_default = $true
+$cfgV13.vision_gemma_4b_default = $true
+$cfgV13.vision_gemma_12b_default = $true
+$cfgV13.connect_code = '0123456789abcdef0123456789abcdef01234567'
+$cfgV13.models_memory_margin = 256
+$cfgV13.service_sock = '/tmp/llama.sock'
+$cfgV13.ui_mcp_proxy_allow_private_urls = $true
+$cfgV13.allow_unauthenticated_tools = $true
+$cfgV13.media_allow_private_urls = $true
+$cfgV13.spec_synth_len = 12
+$cfgV13.video_timestamp_interval = 1000
+$cfgV13.tts_voice = 'alloy'
+$cfgV13.moe_cache_fit = $true
+$outV13 = (Build-ArgList $cfgV13) -join ' '
+Check 'v1.2 remaining bool emission' ($outV13 -match '--list-devices' -and $outV13 -match '--check-tensors' -and $outV13 -match '--moe-cache-fit' -and $outV13 -match '--ui-mcp-proxy-allow-private-urls' -and $outV13 -match '--allow-unauthenticated-tools' -and $outV13 -match '--media-allow-private-urls')
+Check 'v1.2 remaining preset emission' ($outV13 -match '--embd-gemma-default' -and $outV13 -match '--fim-qwen-1\.5b-default' -and $outV13 -match '--fim-qwen-3b-default' -and $outV13 -match '--fim-qwen-7b-default' -and $outV13 -match '--fim-qwen-7b-spec' -and $outV13 -match '--fim-qwen-14b-spec' -and $outV13 -match '--fim-qwen-30b-default' -and $outV13 -match '--gpt-oss-20b-default' -and $outV13 -match '--gpt-oss-120b-default' -and $outV13 -match '--vision-gemma-4b-default' -and $outV13 -match '--vision-gemma-12b-default')
+Check 'v1.2 remaining int/string emission' ($outV13 -match '--spec-synth-len 12' -and $outV13 -match '--video-timestamp-interval 1000' -and $outV13 -match '--models-memory-margin 256' -and $outV13 -match '--connect-code 0123456789abcdef0123456789abcdef01234567' -and $outV13 -match '--service-sock /tmp/llama\.sock' -and $outV13 -match '--tts-voice alloy')
+Check 'v1.2 remaining defaults unsent' ((Build-ArgList (Get-DefaultConfig)) -join ' ' -notmatch 'list-devices|check-tensors|embd-gemma|fim-qwen|gpt-oss|vision-gemma|connect-code|service-sock|moe-cache-fit')
+
 Write-Host ("`n{0} failure(s)" -f $fail)
 if ($fail -gt 0) { exit 1 }

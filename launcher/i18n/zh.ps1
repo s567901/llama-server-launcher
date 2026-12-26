@@ -1410,4 +1410,205 @@ lookup decoding 的动态查找缓存路径。
 用于多轮交互模式：生成停在标记处，
 下一轮用户输入即可开始。
 "@
+    # ---- v1.2 additions ----
+    spec_draft_n_ubatch = @"
+草稿上下文的物理最大批大小。
+整数（默认：0 = 与 ubatch_size 相同）。
+想给草稿模型省显存时调小。
+"@
+    spec_synth_len = @"
+目标平均合成接受长度（含目标 token）。
+整数（默认：0）。
+仅用于 benchmark：合成接受统计。
+"@
+    spec_synth_rates = @"
+逗号分隔的每位置无条件合成接受概率。
+字符串（默认：无）。
+仅用于 benchmark，例如 0.9,0.8,0.7。
+"@
+    spec_draft_sampling = @"
+草稿的采样方式：greedy 取 argmax，probabilistic
+采样后由目标模型用拒绝采样验证。
+可选：greedy、probabilistic（默认：greedy）。
+"@
+    cpu_moe = @"
+把全部 MoE 专家权重保留在 CPU 上。
+开 = 全部专家留在 CPU（默认：关）。
+仅对 MoE 模型有意义。
+"@
+    moe_cache_mib = @"
+CPU 上 MoE 专家的 GPU 缓存大小（MiB）。
+整数，单位 MiB（默认：0 = 禁用）。
+多 GPU 时按层的方式分摊。
+"@
+    moe_cache_cpu_share = @"
+MoE 缓存未命中中由 CPU 直接从宿主专家计算的比例，
+而非缓存满后上传到 GPU。
+浮点 0 到 1（默认：0.0）。
+"@
+    moe_cache_fit = @"
+根据空闲内存和 CPU 自动挑选未给定的 MoE 缓存参数：
+CPU 上保留的专家、--moe-cache-mib、--load-mode、
+--threads、--threads-batch、--ubatch-size 和 --batch-size。
+开 = 自动适配（默认：关）。
+"@
+    n_cpu_ffn = @"
+把前 N 层的 dense FFN 权重保留在 CPU 上。
+整数（默认：0）。
+用于稠密模型；MoE 专家权重用 --n-cpu-moe。
+"@
+    lazy_mode = @"
+按需读取某些张量（例如逐层嵌入）。
+可选：auto、on、off（默认：auto）。
+on = 按需从磁盘读行（需要 mmap）；
+auto = on，但仅对大于 4 GiB 的张量；
+off = 始终常驻。
+"@
+    list_devices = @"
+打印可用设备列表并退出。
+开 = 列出设备并停止（默认：关）。
+仅诊断用，服务端不会启动。
+"@
+    check_tensors = @"
+检查模型张量数据是否有非法值。
+开 = 加载时校验张量（默认：关）。
+怀疑 GGUF 损坏时有用。
+"@
+    shard = @"
+模型的额外 GGUF 分片，逗号分隔。
+路径字符串（默认：无）。
+可多次给出，路径可以分布在不同盘上。
+--ple 是 --shard 的别名。
+"@
+    embd_gemma_default = @"
+预设：用默认设置加载 Gemma 嵌入模型。
+一次性模型快捷方式（默认：关）。
+"@
+    fim_qwen_1_5b_default = @"
+预设：Qwen FIM 1.5B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    fim_qwen_3b_default = @"
+预设：Qwen FIM 3B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    fim_qwen_7b_default = @"
+预设：Qwen FIM 7B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    fim_qwen_7b_spec = @"
+预设：Qwen FIM 7B + 推测解码默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    fim_qwen_14b_spec = @"
+预设：Qwen FIM 14B + 推测解码默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    fim_qwen_30b_default = @"
+预设：Qwen FIM 30B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    gpt_oss_20b_default = @"
+预设：gpt-oss 20B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    gpt_oss_120b_default = @"
+预设：gpt-oss 120B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    vision_gemma_4b_default = @"
+预设：Gemma 视觉 4B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    vision_gemma_12b_default = @"
+预设：Gemma 视觉 12B 默认设置。
+一次性模型快捷方式（默认：关）。
+"@
+    log_jsonl = @"
+以 JSONL 格式（每行一个 JSON 对象）写日志到 stdout。
+开 = JSONL 日志（默认：关）。
+同时禁用彩色日志。
+"@
+    cache_disk = @"
+实验性：磁盘提示缓存目录。
+路径（默认：禁用）。
+从 RAM 缓存淘汰的提示会存到这里，需要时再读回，
+重启后同样有效。需要 cache-ram。
+"@
+    cache_disk_max_size = @"
+磁盘提示缓存目录的最大大小（MiB）。
+整数，单位 MiB（默认：-1 = 无上限）。
+超出上限时最旧的文件先被删除。
+"@
+    cache_disk_min_tokens = @"
+提示存入磁盘提示缓存的最小 token 数
+（读回时同理）。
+整数（默认：1024）。
+token 更少时重新处理比读回更快。
+"@
+    kv_unified_preempt = @"
+统一 KV 池满时，暂停最新请求稍后重算，
+而不是直接失败。
+开 = 抢占（默认：开）。
+需要 --kv-unified。
+"@
+    video_fps = @"
+目标视频帧率。
+浮点（默认：4.0）。
+"@
+    video_timestamp_interval = @"
+文本时间戳之间的间隔（毫秒）。
+整数，单位毫秒（默认：5000）。
+"@
+    tts_lang = @"
+音频生成的语言（ISO 639-1）。
+字符串（默认：无）。
+各模型用法见 docs/multimodal/tts.md。
+"@
+    tts_voice = @"
+音频生成的音色（模型相关）。
+字符串（默认：无）。
+各模型用法见 docs/multimodal/tts.md。
+"@
+    connect = @"
+实验性：用 llama-connect 为服务端打开点对点隧道。
+开 = 启用隧道（默认：关）。
+"@
+    connect_code = @"
+手动指定 --connect 的 40 字符码。
+字符串（默认：每次运行生成一个）。
+"@
+    models_memory_margin = @"
+Router 服务端：每设备保留的显存（MiB）。
+整数，单位 MiB（默认：0 = 禁用）。
+新模型放不下时卸载 LRU 模型。
+"@
+    service_sock = @"
+Router 服务端：服务 API 的 UNIX socket（以 .sock 结尾）。
+路径（默认：禁用）。
+供 'llama service' 使用。
+"@
+    ui_mcp_proxy_allow_private_urls = @"
+允许 MCP CORS 代理访问本地或私有地址
+（例如 localhost 或局域网上的 MCP 服务）。
+开 = 允许私有地址（默认：关）。
+能访问代理的人就能访问你的本地网络。
+仅在 --ui-mcp-proxy 开启时生效。
+"@
+    allow_unauthenticated_tools = @"
+在非回环地址上允许无 API key 使用服务端工具、
+MCP 服务或 MCP 代理。
+开 = 允许（默认：关）。
+仅限可信网络。
+"@
+    media_allow_private_urls = @"
+允许指向本地或私有地址的 http(s) 媒体 URL
+（例如 image_url）。
+开 = 允许（默认：关）。
+"@
+    chat_input_special = @"
+实验性：是否从用户输入消息中解析特殊 token
+（仅 chat completions，不影响原始 /completions）。
+开 = 解析特殊 token（默认：开）。
+"@
 }

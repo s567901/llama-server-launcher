@@ -1,13 +1,13 @@
-# llama-server 启动器
+﻿# llama-server 启动器
 
 一个面向 `llama-server` 的菜单式 PowerShell 启动器：选模型、按分类调
-225 个参数、启动服务器，不用手写命令行。
+266 个参数、启动服务器，不用手写命令行。
 
 [English version](README.md)
 
 ## 功能
 
-- **225 个参数**，分 16 个分类，每个参数在编辑时显示详细说明
+- **266 个参数**，分 16 个分类，每个参数在编辑时显示详细说明
   （英文 / 中文）。
 - **中英双语界面**，按 `L` 切换。
 - **配置管理**：保存 / 加载 / 删除具名参数集（只存差异）。
@@ -20,7 +20,7 @@
   停掉。`Ctrl+C` 被吞掉，没有任何反应。
 - **服务器日志**：stderr 写入 `log` 子文件夹里的带时间戳 `server-log-*.txt`，
   并在控制台实时尾随显示。
-- **测试**：`launcher\tests\Verify-Launcher.ps1`，77 项检查
+- **测试**：`launcher\tests\Verify-Launcher.ps1`，89 项检查
   （引号、校验、持久化往返、显示逻辑）。
 
 ## 环境要求
@@ -37,8 +37,9 @@
 powershell -ExecutionPolicy Bypass -File launcher\launcher.ps1
 ```
 
-首次运行会问你 `llama-server.exe` 在哪（填 `.exe` 本身或它所在的文件夹），
-之后会记住；用 `-ServerExe <路径>` 或 `-ServerExe auto` 修改或重置。
+首次运行先问模型目录（唯一必填项），再问 `llama-server.exe` 在哪
+（填 `.exe` 本身或它所在的文件夹），之后都会记住；用
+`-ServerExe <路径>` 或 `-ServerExe auto` 修改或重置服务端路径。
 `-ShowServer` 只打印服务端解析结果，`-Help` 显示用法。
 
 ## 目录结构

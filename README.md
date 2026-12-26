@@ -1,14 +1,14 @@
-# llama-server Launcher
+﻿# llama-server Launcher
 
 A menu-driven PowerShell launcher for [llama-server](https://github.com/ggml-org/llama.cpp).
-Pick a model, tune 225 parameters through categorized menus, and start the
+Pick a model, tune 266 parameters through categorized menus, and start the
 server — no hand-written command lines.
 
 [中文版](README.zh-CN.md)
 
 ## Features
 
-- **225 parameters** in 16 categories, each with a detailed description
+- **266 parameters** in 16 categories, each with a detailed description
   (English / Chinese) shown while editing.
 - **Bilingual UI** (English / Chinese), switchable with `L`.
 - **Profiles**: save / load / delete named parameter sets (delta-only storage).
@@ -22,7 +22,7 @@ server — no hand-written command lines.
   `Y` confirmation actually stops it. `Ctrl+C` is swallowed and does nothing.
 - **Server logs**: stderr is written to a timestamped `server-log-*.txt`
   in a `log` subfolder and tailed live in the console.
-- **Tests**: `launcher\tests\Verify-Launcher.ps1` — 77 checks for quoting,
+- **Tests**: `launcher\tests\Verify-Launcher.ps1` — 89 checks for quoting,
   validation, persistence round-trips and display logic.
 
 ## Requirements
@@ -39,10 +39,11 @@ Double-click `Start.bat`, or from a PowerShell prompt:
 powershell -ExecutionPolicy Bypass -File launcher\launcher.ps1
 ```
 
-On first run the launcher asks where `llama-server.exe` is (the `.exe` itself
-or its folder). It is remembered afterwards; pass `-ServerExe <path>` or
-`-ServerExe auto` to change or reset it. `-ShowServer` prints where the
-server resolves to, `-Help` prints usage.
+On first run the launcher first asks for the model directory (the only
+required setting), then where `llama-server.exe` is (the `.exe` itself
+or its folder). Both are remembered afterwards; pass `-ServerExe <path>`
+or `-ServerExe auto` to change or reset the server path. `-ShowServer`
+prints where the server resolves to, `-Help` prints usage.
 
 ## Layout
 

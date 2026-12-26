@@ -67,6 +67,22 @@ $Registry = [ordered]@{
     docker_repo   = @{ Flag = "-dr";    Type = "string"; Default = "";       Cat = "Model";        Adv = $true;  Desc = "Docker Hub repo [repo/]<model>[:quant]" }
     tags          = @{ Flag = "--tags";  Type = "string"; Default = "";       Cat = "Model";        Adv = $true;  Desc = "Model tags (informational)" }
     mmproj_url    = @{ Flag = "-mmu";   Type = "string"; Default = "";       Cat = "Model";        Adv = $true;  Desc = "Multimodal projector URL" }
+    lazy_mode = @{ Flag = "-lzm"; Type = "enum"; Default = "auto"; Cat = "Model"; Adv = $true; Desc = "On-demand tensor reading"; EnumValues = @("auto", "on", "off") }
+    list_devices = @{ Flag = "--list-devices"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Print device list and exit (diagnostic)" }
+    check_tensors = @{ Flag = "--check-tensors"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Check model tensor data for invalid values" }
+    shard = @{ Flag = "--ple"; Type = "string"; Default = ""; Cat = "Model"; Adv = $true; Desc = "Extra GGUF shards (comma-separated paths)" }
+    # ---- Model presets (one-shot shortcuts; mutually exclusive) ----
+    embd_gemma_default = @{ Flag = "--embd-gemma-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Gemma embeddings" }
+    fim_qwen_1_5b_default = @{ Flag = "--fim-qwen-1.5b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Qwen FIM 1.5B" }
+    fim_qwen_3b_default = @{ Flag = "--fim-qwen-3b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Qwen FIM 3B" }
+    fim_qwen_7b_default = @{ Flag = "--fim-qwen-7b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Qwen FIM 7B" }
+    fim_qwen_7b_spec = @{ Flag = "--fim-qwen-7b-spec"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Qwen FIM 7B with speculative" }
+    fim_qwen_14b_spec = @{ Flag = "--fim-qwen-14b-spec"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Qwen FIM 14B with speculative" }
+    fim_qwen_30b_default = @{ Flag = "--fim-qwen-30b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Qwen FIM 30B" }
+    gpt_oss_20b_default = @{ Flag = "--gpt-oss-20b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: gpt-oss 20B" }
+    gpt_oss_120b_default = @{ Flag = "--gpt-oss-120b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: gpt-oss 120B" }
+    vision_gemma_4b_default = @{ Flag = "--vision-gemma-4b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Gemma vision 4B" }
+    vision_gemma_12b_default = @{ Flag = "--vision-gemma-12b-default"; Type = "bool"; Default = $false; Cat = "Model"; Adv = $true; Desc = "Preset: Gemma vision 12B" }
 
     # ---- Context & Generation ----
     ctx_size      = @{ Flag = "-c";     Type = "int";    Default = 0;        Cat = "Context";      Adv = $false; Desc = "Prompt context size (0 = from model)"; Min = 0; Max = 10485760 }
@@ -122,6 +138,10 @@ $Registry = [ordered]@{
     kv_offload    = @{ Flag = "-kvo";   Type = "bool";   Default = $true;    Cat = "KV Cache";     Adv = $false; Desc = "KV cache GPU offloading" }
     kv_unified    = @{ Flag = "-kvu";   Type = "bool";   Default = $false;    Cat = "KV Cache";     Adv = $true;  Desc = "Unified KV buffer across sequences" }
     kv_unified_per_slot = @{ Flag = "--kv-unified-per-slot"; Type = "int"; Default = 0; Cat = "KV Cache"; Adv = $true; Desc = "Per-slot context cap with --kv-unified (0 = unset)"; Min = 0; Max = 1048576 }
+    cache_disk = @{ Flag = "-cdisk"; Type = "string"; Default = ""; Cat = "KV Cache"; Adv = $true; Desc = "Disk prompt cache directory (experimental, requires cache-ram)" }
+    cache_disk_max_size = @{ Flag = "--cache-disk-max-size"; Type = "int"; Default = -1; Cat = "KV Cache"; Adv = $true; Desc = "Disk prompt cache max size (MiB, -1 = no limit)"; Min = -1; Max = 1048576 }
+    cache_disk_min_tokens = @{ Flag = "--cache-disk-min-tokens"; Type = "int"; Default = 1024; Cat = "KV Cache"; Adv = $true; Desc = "Min tokens to save to disk prompt cache"; Min = 0; Max = 1048576 }
+    kv_unified_preempt = @{ Flag = "--kv-unified-preempt"; Type = "bool"; Default = $true; Cat = "KV Cache"; Adv = $true; Desc = "Pause newest request when unified KV is full (requires --kv-unified)" }
     cache_idle_slots = @{ Flag = "--cache-idle-slots"; Type = "bool"; Default = $true; Cat = "KV Cache"; Adv = $true; Desc = "Save/clear idle slots on new task" }
     context_shift = @{ Flag = "--context-shift"; Type = "bool"; Default = $false; Cat = "KV Cache";  Adv = $true;  Desc = "Context shift on infinite generation" }
     cache_reuse   = @{ Flag = "--cache-reuse"; Type = "int"; Default = 0;    Cat = "KV Cache";     Adv = $true;  Desc = "Min chunk size for KV shift cache reuse"; Min = 0; Max = 1048576 }
@@ -204,6 +224,13 @@ $Registry = [ordered]@{
     models_preset     = @{ Flag = "--models-preset"; Type = "string"; Default = ""; Cat = "Server"; Adv = $true;  Desc = "Router server: model presets INI file" }
     models_max        = @{ Flag = "--models-max"; Type = "int"; Default = 4; Cat = "Server";        Adv = $true;  Desc = "Router server: max models loaded (0 = unlimited)"; Min = 0; Max = 256 }
     models_autoload   = @{ Flag = "--models-autoload"; Type = "bool"; Default = $true; Cat = "Server"; Adv = $true;  Desc = "Router server: auto-load models" }
+    connect = @{ Flag = "--connect"; Type = "bool"; Default = $false; Cat = "Server"; Adv = $true; Desc = "Open a peer-to-peer tunnel (experimental)" }
+    connect_code = @{ Flag = "--connect-code"; Type = "string"; Default = ""; Cat = "Server"; Adv = $true; Desc = "40-character code for --connect (empty = generate)" }
+    models_memory_margin = @{ Flag = "--models-memory-margin"; Type = "int"; Default = 0; Cat = "Server"; Adv = $true; Desc = "Router: MiB of device memory to keep free per device (0 = disabled)"; Min = 0; Max = 1048576 }
+    service_sock = @{ Flag = "--service-sock"; Type = "string"; Default = ""; Cat = "Server"; Adv = $true; Desc = "Router: UNIX socket (.sock) of the service API" }
+    ui_mcp_proxy_allow_private_urls = @{ Flag = "--ui-mcp-proxy-allow-private-urls"; Type = "bool"; Default = $false; Cat = "Server"; Adv = $true; Desc = "Allow MCP CORS proxy to reach local/private addresses" }
+    allow_unauthenticated_tools = @{ Flag = "--allow-unauthenticated-tools"; Type = "bool"; Default = $false; Cat = "Server"; Adv = $true; Desc = "Allow tools/MCP without API key on non-loopback (trusted networks only)" }
+    media_allow_private_urls = @{ Flag = "--media-allow-private-urls"; Type = "bool"; Default = $false; Cat = "Server"; Adv = $true; Desc = "Allow http(s) media URLs pointing to local/private addresses" }
 
     # ---- Parallel & Concurrency ----
     parallel      = @{ Flag = "-np";    Type = "int";    Default = -1;      Always = $true; Cat = "Parallel";     Adv = $false; Desc = "Number of server slots (-1 = auto, server uses 4)"; Min = -1; Max = 256 }
@@ -226,6 +253,7 @@ $Registry = [ordered]@{
     reasoning_budget_message = @{ Flag = "--reasoning-budget-message"; Type = "string"; Default = ""; Cat = "Chat"; Adv = $true; Desc = "Message injected when budget exhausted" }
     skip_chat_parsing = @{ Flag = "--skip-chat-parsing"; Type = "bool"; Default = $false; Cat = "Chat"; Adv = $true; Desc = "Force pure content parser" }
     prefill_assistant = @{ Flag = "--prefill-assistant"; Type = "bool"; Default = $true; Cat = "Chat"; Adv = $true; Desc = "Prefill assistant response" }
+    chat_input_special = @{ Flag = "--chat-input-special"; Type = "bool"; Default = $true; Cat = "Chat"; Adv = $true; Desc = "Parse special tokens from user input messages" }
 
     # ---- RoPE Scaling ----
     rope_scaling  = @{ Flag = "--rope-scaling"; Type = "enum"; Default = "linear"; Cat = "RoPE";     Adv = $true;  Desc = "RoPE frequency scaling method"; EnumValues = $RopeScalingTypes }
@@ -266,6 +294,10 @@ $Registry = [ordered]@{
     spec_draft_prio_batch      = @{ Flag = "--spec-draft-prio-batch"; Type = "int"; Default = 0; Cat = "Speculative"; Adv = $true; Desc = "Draft batch thread priority (0=normal..3=realtime)"; Min = 0; Max = 3 }
     spec_draft_poll_batch      = @{ Flag = "--spec-draft-poll-batch"; Type = "int"; Default = 50; Cat = "Speculative"; Adv = $true; Desc = "Draft batch polling level (0 = no polling)"; Min = 0; Max = 100 }
     spec_draft_n_cpu_moe  = @{ Flag = "-ncmoed"; Type = "int";   Default = 0;       Cat = "Speculative";  Adv = $true; Desc = "Draft model: first N MoE layers on CPU"; Min = 0; Max = 1024 }
+    spec_draft_n_ubatch = @{ Flag = "--spec-draft-n-ubatch"; Type = "int"; Default = 0; Cat = "Speculative"; Adv = $true; Desc = "Draft context physical batch size (0 = same as ubatch_size)"; Min = 0; Max = 8192 }
+    spec_synth_len = @{ Flag = "--spec-synth-len"; Type = "int"; Default = 0; Cat = "Speculative"; Adv = $true; Desc = "Target mean synthetic acceptance length (benchmarking only)"; Min = 0; Max = 256 }
+    spec_synth_rates = @{ Flag = "--spec-synth-rates"; Type = "string"; Default = ""; Cat = "Speculative"; Adv = $true; Desc = "Per-position synthetic acceptance rates, comma-separated (benchmarking only)" }
+    spec_draft_sampling = @{ Flag = "--spec-draft-sampling"; Type = "enum"; Default = "greedy"; Cat = "Speculative"; Adv = $true; Desc = "Draft sampling mode"; EnumValues = @("greedy", "probabilistic") }
     spec_draft_override_tensor = @{ Flag = "-otd"; Type = "string"; Default = "";   Cat = "Speculative";  Adv = $true; Desc = "Draft model tensor buffer override (PATTERN=TYPE, e.g. 'blk.*.ffn=CPU')" }
     spec_draft_backend_sampling = @{ Flag = "--spec-draft-backend-sampling"; Type = "bool"; Default = $true; Cat = "Speculative"; Adv = $true; Desc = "Offload draft sampling to backend" }
     spec_default          = @{ Flag = "--spec-default"; Type = "bool"; Default = $false; Cat = "Speculative"; Adv = $true; Desc = "Use default speculative config (ngram-mod)" }
@@ -294,6 +326,10 @@ $Registry = [ordered]@{
     mmproj_device        = @{ Flag = "-mmdev"; Type = "string"; Default = "auto"; Cat = "Multimodal"; Adv = $true; Desc = "mmproj device (auto = follow --device, none = no offload, or device id)" }
     mtmd_batch_max_tokens = @{ Flag = "--mtmd-batch-max-tokens"; Type = "int"; Default = 1024; Cat = "Multimodal"; Adv = $true; Desc = "Max image tokens per batch when encoding images"; Min = 1; Max = 1048576 }
     video_ffmpeg_dir = @{ Flag = "--video-ffmpeg-dir"; Type = "string"; Default = ""; Cat = "Multimodal"; Adv = $false; Desc = "Directory containing ffmpeg and ffprobe (needed to decode WebP/video)" }
+    video_fps = @{ Flag = "--video-fps"; Type = "float"; Default = 4.0; Cat = "Multimodal"; Adv = $true; Desc = "Target video frame rate"; Min = 0.1; Max = 60.0 }
+    video_timestamp_interval = @{ Flag = "--video-timestamp-interval"; Type = "int"; Default = 5000; Cat = "Multimodal"; Adv = $true; Desc = "Interval between text timestamps (ms)"; Min = 0; Max = 3600000 }
+    tts_lang = @{ Flag = "--tts-lang"; Type = "string"; Default = ""; Cat = "Multimodal"; Adv = $true; Desc = "TTS language (ISO 639-1)" }
+    tts_voice = @{ Flag = "--tts-voice"; Type = "string"; Default = ""; Cat = "Multimodal"; Adv = $true; Desc = "TTS voice (model-dependent)" }
 
     # ---- Logging & Debug ----
     log_disable   = @{ Flag = "--log-disable"; Type = "bool"; Default = $false; Cat = "Logging";     Adv = $true;  Desc = "Disable all logging" }
@@ -305,9 +341,15 @@ $Registry = [ordered]@{
     log_prefix    = @{ Flag = "--log-prefix"; Type = "bool"; Default = $true; Cat = "Logging";      Adv = $true;  Desc = "Enable log message prefixes" }
     log_timestamps = @{ Flag = "--log-timestamps"; Type = "bool"; Default = $true; Cat = "Logging";  Adv = $true;  Desc = "Enable timestamps in log messages" }
     offline       = @{ Flag = "--offline"; Type = "bool"; Default = $false;   Cat = "Logging";      Adv = $true;  Desc = "Offline mode (no network)" }
+    log_jsonl = @{ Flag = "--log-jsonl"; Type = "bool"; Default = $false; Cat = "Logging"; Adv = $true; Desc = "Log as JSONL (one JSON object per line)" }
 
     # ---- MoE & Tensor ----
     n_cpu_moe     = @{ Flag = "-ncmoe"; Type = "int";    Default = 0;        Cat = "MoE";          Adv = $true;  Desc = "First N layers MoE on CPU"; Min = 0; Max = 1024 }
+    cpu_moe = @{ Flag = "-cmoe"; Type = "bool"; Default = $false; Cat = "MoE"; Adv = $true; Desc = "Keep all MoE expert weights on CPU" }
+    moe_cache_mib = @{ Flag = "--moe-cache-mib"; Type = "int"; Default = 0; Cat = "MoE"; Adv = $true; Desc = "GPU MoE expert cache size (MiB, 0 = disabled)"; Min = 0; Max = 1048576 }
+    moe_cache_cpu_share = @{ Flag = "--moe-cache-cpu-share"; Type = "float"; Default = 0.0; Cat = "MoE"; Adv = $true; Desc = "Share of MoE cache misses computed on CPU"; Min = 0.0; Max = 1.0 }
+    moe_cache_fit = @{ Flag = "--moe-cache-fit"; Type = "bool"; Default = $false; Cat = "MoE"; Adv = $true; Desc = "Auto-pick MoE cache args from free memory" }
+    n_cpu_ffn = @{ Flag = "-ncffn"; Type = "int"; Default = 0; Cat = "MoE"; Adv = $true; Desc = "First N layers dense FFN on CPU"; Min = 0; Max = 1024 }
     override_tensor = @{ Flag = "-ot";  Type = "string"; Default = "";       Cat = "MoE";          Adv = $true; Desc = "Override tensor buffer type (PATTERN=TYPE, e.g. 'blk.*.ffn=CPU'; TYPE: CPU, CUDA0, ...)" }
     override_kv     = @{ Flag = "--override-kv"; Type = "string"; Default = ""; Cat = "MoE";        Adv = $true;  Desc = "Override model metadata" }
     numa            = @{ Flag = "--numa"; Type = "enum"; Default = "";        Cat = "MoE";          Adv = $true;  Desc = "NUMA optimization type"; EnumValues = @("", "distribute", "isolate", "numactl") }
@@ -406,7 +448,7 @@ $script:Tr = @{
     main_quit       = @{ en = "Quit";                                   zh = "退出" }
     help_title      = @{ en = "Help";                                   zh = "帮助" }
     help_before     = @{ en = "Before you start, you need two things: (1) a llama.cpp build - if you don't need special features, download the latest Windows prebuilt from https://github.com/ggml-org/llama.cpp/releases; (2) a .gguf model file of your choice."; zh = "开始之前，你需要先准备两样东西：(1) 一个 llama.cpp——如果你不需要特殊功能，就去 https://github.com/ggml-org/llama.cpp/releases 下载最新的 Windows 预编译包；(2) 一个你想要的 .gguf 模型文件。" }
-    help_first      = @{ en = "First run: double-click Start.bat. It asks where llama-server.exe is (the .exe itself or its folder) and remembers it. Then: [P] then [D] to point the model directory at your .gguf files, [1] pick a model, [S] start."; zh = "第一次运行：双击 Start.bat。它会问 llama-server.exe 在哪（填 .exe 本身或它所在的文件夹），之后记住。然后：[P] 再按 [D] 把模型目录指向你的 .gguf 文件，[1] 选一个模型，[S] 启动。" }
+    help_first      = @{ en = "First run: double-click Start.bat. It first asks for the model directory (the only required setting), then where llama-server.exe is (the .exe itself or its folder) and remembers both. Then: [1] pick a model, [S] start."; zh = "第一次运行：双击 Start.bat。它先问模型目录（唯一必填项），再问 llama-server.exe 在哪（填 .exe 本身或它所在的文件夹），之后都记住。然后：[1] 选一个模型，[S] 启动。" }
     help_startstop  = @{ en = "While the server runs, press Esc to stop it - confirm with Y. Ctrl+C does nothing. Server output goes to server-log-*.txt in the log folder and is shown live."; zh = "服务器运行时：按 Esc 停止（输入 Y 确认）。Ctrl+C 没有任何反应。服务器输出写入 log 文件夹里的 server-log-*.txt 并实时显示。" }
     help_cats       = @{ en = "1-9, 0, -, =, ., /, \, Z: open a parameter category. Every parameter shows a description while you edit it. Most parameters stay '-' (not sent) - the server uses its own defaults; change only what you understand."; zh = "1-9、0、-、=、.、/、\、Z：打开参数分类。每个参数在编辑时都会显示说明。大多数参数保持 '-'（不下发）即可，服务端用自己的默认值；只改你懂的那些。" }
     help_actions    = @{ en = "S start the server with current settings. C shows the full command (secrets masked) and copies it to the clipboard. P paths & directories (model / mmproj / draft / lora folders + server binary)."; zh = "S 按当前设置启动服务器。C 显示完整命令（密钥打码）并复制到剪贴板。P 路径与目录（模型 / mmproj / 草稿 / LoRA 文件夹 + 服务端程序）。" }
